@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from typing import List, Tuple
 
 from ..agent import DigestAgent
 from ..database import Repository
@@ -11,62 +12,67 @@ from .base import ProcessService
 log = logging.getLogger(__name__)
 
 
+_BLOG_SOURCE_LABELS = {
+    "huggingface": "Hugging Face blog",
+    "importai": "Import AI newsletter",
+    "latentspace": "Latent Space",
+}
+
+
 class ProcessDigest(ProcessService):
+    """Each digest is committed on its own. An item that fails is logged and
+    picked up again by the next run, without losing the others."""
+
     name = "process_digests"
 
     def __init__(self):
         self.agent = DigestAgent()
+        self.failed = 0
 
     def _run(self, repo: Repository) -> int:
+        self.failed = 0
         n = 0
+        for body, source, fields in self._pending(repo):
+            try:
+                result = self.agent.summarize(title=fields["title"], body=body, source=source)
+                repo.create_digest(summary=result.summary, **fields)
+                repo.session.commit()
+                n += 1
+            except Exception:  # noqa: BLE001
+                repo.session.rollback()
+                self.failed += 1
+                log.exception("Could not summarize %s", fields["url"])
+        return n
+
+    def _pending(self, repo: Repository) -> List[Tuple[str, str, dict]]:
+        """(body, source label, digest columns) for everything without a digest.
+
+        Read up front as plain values, so a rollback can't expire them.
+        """
+        jobs: List[Tuple[str, str, dict]] = []
+
+        def add(row, body: str, label: str, source_type: str, fk: str) -> None:
+            jobs.append(
+                (
+                    body,
+                    label,
+                    {
+                        "source_type": source_type,
+                        "title": row.title,
+                        "url": row.url,
+                        "published_at": row.published_at,
+                        fk: row.id,
+                    },
+                )
+            )
 
         for art in repo.anthropic_needing_digest():
-            result = self.agent.summarize(
-                title=art.title, body=art.markdown or "", source="Anthropic blog"
-            )
-            repo.create_digest(
-                source_type="anthropic",
-                title=art.title,
-                url=art.url,
-                summary=result.summary,
-                published_at=art.published_at,
-                anthropic_article_id=art.id,
-            )
-            n += 1
-
+            add(art, art.markdown or "", "Anthropic blog", "anthropic", "anthropic_article_id")
         for art in repo.openai_needing_digest():
-            result = self.agent.summarize(
-                title=art.title, body=art.markdown or "", source="OpenAI blog"
-            )
-            repo.create_digest(
-                source_type="openai",
-                title=art.title,
-                url=art.url,
-                summary=result.summary,
-                published_at=art.published_at,
-                openai_article_id=art.id,
-            )
-            n += 1
-
-        _BLOG_SOURCE_LABELS = {
-            "huggingface": "Hugging Face blog",
-            "importai": "Import AI newsletter",
-            "latentspace": "Latent Space",
-        }
+            add(art, art.markdown or "", "OpenAI blog", "openai", "openai_article_id")
         for art in repo.blog_needing_digest():
             label = _BLOG_SOURCE_LABELS.get(art.source, art.source)
-            result = self.agent.summarize(
-                title=art.title, body=art.markdown or "", source=label
-            )
-            repo.create_digest(
-                source_type=art.source,
-                title=art.title,
-                url=art.url,
-                summary=result.summary,
-                published_at=art.published_at,
-                blog_article_id=art.id,
-            )
-            n += 1
+            add(art, art.markdown or "", label, art.source, "blog_article_id")
 
         for vid in repo.youtube_needing_digest():
             body = vid.transcript or vid.description or ""
@@ -79,30 +85,14 @@ class ProcessDigest(ProcessService):
                     vid.title[:60],
                 )
                 continue
-            has_transcript = vid.transcript_status == "ok" and vid.transcript
-            channel = vid.channel_title or vid.channel_id
-            if has_transcript:
-                source_label = f"YouTube — {channel}"
-            else:
+            label = f"YouTube — {vid.channel_title or vid.channel_id}"
+            if not (vid.transcript_status == "ok" and vid.transcript):
                 # Cue the LLM that this is description-only so it doesn't
                 # invent details the transcript would have contained.
-                source_label = (
-                    f"YouTube — {channel} (video description only; transcript unavailable)"
-                )
-            result = self.agent.summarize(
-                title=vid.title, body=body, source=source_label
-            )
-            repo.create_digest(
-                source_type="youtube",
-                title=vid.title,
-                url=vid.url,
-                summary=result.summary,
-                published_at=vid.published_at,
-                youtube_video_id=vid.id,
-            )
-            n += 1
+                label += " (video description only; transcript unavailable)"
+            add(vid, body, label, "youtube", "youtube_video_id")
 
-        return n
+        return jobs
 
 
 def main() -> None:

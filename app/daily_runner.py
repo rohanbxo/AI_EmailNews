@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Callable, List
 
 from .database import Base, engine
 from .database.migrate import main as _run_migrations
@@ -24,34 +25,51 @@ def _ensure_schema() -> None:
 
 
 def run_daily_pipeline() -> None:
+    """Run every step, then fail if one of them failed.
+
+    A broken step doesn't stop the email. The run still ends in an error, so
+    GitHub marks it red and notifies the owner.
+    """
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     log.info("=== Daily pipeline start ===")
+    problems: List[str] = []
+
+    def step(label: str, fn: Callable[[], object]) -> None:
+        log.info(label)
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            log.exception("%s failed", label)
+            problems.append(f"{label}: {type(e).__name__}")
 
     _ensure_schema()
 
     log.info("Step 1/6: scraping")
-    run_all_scrapers()
+    source_failures = run_all_scrapers()
+    for failure in source_failures:
+        # Shown as an annotation on the GitHub Actions run page.
+        print(f"::warning title=News source failed::{' '.join(failure.split())}", flush=True)
 
-    log.info("Step 2/6: markdown conversion")
-    ProcessAnthropic().run()
+    step("Step 2/6: markdown conversion", lambda: ProcessAnthropic().run())
+    step("Step 3/6: youtube transcripts", lambda: ProcessYouTube().run())
 
-    log.info("Step 3/6: youtube transcripts")
-    ProcessYouTube().run()
+    def digests() -> None:
+        service = ProcessDigest()
+        if service.run() == 0 and service.failed:
+            raise RuntimeError(f"none of {service.failed} items could be summarized")
 
-    log.info("Step 4/6: digests")
-    ProcessDigest().run()
+    step("Step 4/6: digests", digests)
+    step("Step 5/6: semantic dedup", lambda: ProcessDedup().run())
+    step("Step 6/6: curator", lambda: ProcessCurator().run())
 
-    log.info("Step 5/6: semantic dedup")
-    ProcessDedup().run()
-
-    log.info("Step 6/6: curator + email")
-    ProcessCurator().run()
-    sent = run_email()
+    sent = run_email(sorted({f.split(": http")[0] for f in source_failures}))
     log.info("Email step sent %d items.", sent)
 
+    if problems:
+        raise RuntimeError("Finished with failed steps: " + "; ".join(problems))
     log.info("=== Daily pipeline done ===")
 
 

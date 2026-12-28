@@ -58,6 +58,7 @@ In the repo on github.com: **Settings → Secrets and variables → Actions → 
 | Name | Value |
 | --- | --- |
 | `GROQ_API_KEY` | from step 1 |
+| `GEMINI_API_KEY` or `OPENAI_API_KEY` | *(optional)* instead of `GROQ_API_KEY`, see step 1 |
 | `DATABASE_URL` | from step 2 |
 | `MY_EMAIL` | your Gmail address |
 | `APP_PASSWORD` | from step 3 |
@@ -70,7 +71,7 @@ Optionally also set repo **Variables** (same settings page, "Variables" tab) to 
 | --- | --- |
 | `LLM_MODEL` | `openai/gpt-oss-20b` |
 | `LLM_MODEL_FALLBACKS` | `openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b` |
-| `DIGEST_LOOKBACK_HOURS` | `24` |
+| `DIGEST_LOOKBACK_HOURS` | `72` |
 | `EMAIL_TOP_N` | `10` |
 
 ## 6. Initialize the database tables
@@ -86,7 +87,7 @@ uv run python -m app.database.create_tables
 
 In the repo: **Actions → Daily AI News Digest → Run workflow**. After ~2 minutes you should get an email.
 
-After that, it runs automatically every day at 13:00 UTC. Change the schedule by editing the `cron:` line in `.github/workflows/daily.yml`.
+After that, it runs automatically every day at 13:00 UTC. GitHub often starts scheduled runs hours late, so the pipeline looks back 72 hours and skips what it already has. Change the schedule by editing the `cron:` line in `.github/workflows/daily.yml`.
 
 ---
 
@@ -106,12 +107,12 @@ uv run python main.py
 ## Troubleshooting
 
 - **`No LLM key found`** — set `GROQ_API_KEY` (or `GEMINI_API_KEY` / `OPENAI_API_KEY`) in the env/secrets.
-- **`model_decommissioned` or `model_not_found` from Groq** — model names change. Check https://console.groq.com/docs/models and update `LLM_MODEL`. The pipeline tries each model in `LLM_MODEL_FALLBACKS` when one is missing, so this only fails once all of them are gone.
+- **`model_decommissioned` or `model_not_found` from Groq** — model names change. Check https://console.groq.com/docs/models and update `LLM_MODEL`. The pipeline tries each model in `LLM_MODEL_FALLBACKS` when Groq has removed or retired one, so this only fails once all of them are gone.
 - **`rate_limit_exceeded` from Groq** — you've hit the free-tier limit for that model. The retry logic in `BaseAgent` handles short bursts; if it keeps happening, lower `EMAIL_TOP_N` or switch `LLM_MODEL` to another model.
 - **No email arrives** — confirm `APP_PASSWORD` is a Gmail App Password, not your normal password, and that 2FA is on for the Google account.
 - **`SSL connection has been closed unexpectedly`** — make sure your Neon `DATABASE_URL` includes `?sslmode=require` (Neon URLs usually do by default).
 - **No YouTube transcripts** — GitHub Actions IPs are data-center ranges, which YouTube often blocks. Add Webshare residential proxy credentials, or accept that transcripts may be missing on some runs.
-- **Empty digest emails** — usually means no new source items in the last 24h. Increase `DIGEST_LOOKBACK_HOURS` to verify.
+- **Empty digest emails** — usually means no new source items in the last 72h. Increase `DIGEST_LOOKBACK_HOURS` to verify.
 
 ---
 

@@ -5,17 +5,57 @@ that returns deduplicated, time-windowed Article items.
 """
 from __future__ import annotations
 
+import calendar
 import logging
+import time
 from datetime import datetime, timedelta, timezone
-from time import mktime
 from typing import List, Optional
 
 import feedparser
 import requests
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 log = logging.getLogger(__name__)
+
+
+FEED_ATTEMPTS = 3
+
+
+class SourceError(RuntimeError):
+    """A source could not be read, as opposed to having nothing new."""
+
+
+def fetch_feed(url: str, *, timeout: int = 20):
+    """Download and parse a feed. Raises SourceError if it is missing or empty.
+
+    feedparser swallows HTTP errors when given a URL, so a dead feed looks the
+    same as a quiet one. Fetching it ourselves keeps the two apart. The headers
+    are the ones feedparser sends, which these feeds are known to accept.
+    """
+    headers = {
+        "User-Agent": feedparser.USER_AGENT,
+        "Accept": feedparser.http.ACCEPT_HEADER,
+    }
+    for attempt in range(1, FEED_ATTEMPTS + 1):
+        try:
+            r = requests.get(url, timeout=timeout, headers=headers)
+            r.raise_for_status()
+            break
+        except requests.RequestException as e:
+            # YouTube's feeds answer 503 now and then, so give it another go.
+            if attempt == FEED_ATTEMPTS:
+                raise SourceError(f"{url}: {e}") from e
+            time.sleep(2 * attempt)
+    parsed = feedparser.parse(r.content)
+    if not parsed.entries:
+        raise SourceError(f"{url}: no entries in the feed")
+    return parsed
+
+
+def parse_feed_time(value) -> datetime:
+    """feedparser times are UTC struct_times."""
+    return datetime.fromtimestamp(calendar.timegm(value), tz=timezone.utc)
 
 
 class Article(BaseModel):
@@ -30,7 +70,14 @@ class Article(BaseModel):
 
 
 class BaseScraper:
-    """RSS scraper base. Override `rss_urls`."""
+    """RSS scraper base. Override `rss_urls`.
+
+    `failures` lists the feeds that could not be read in the last
+    `get_articles` call.
+    """
+
+    def __init__(self) -> None:
+        self.failures: List[str] = []
 
     timeout: int = 20
     user_agent: str = "ai-news-aggregator/0.1 (+https://example.com)"
@@ -52,7 +99,7 @@ class BaseScraper:
         for key in ("published_parsed", "updated_parsed"):
             val = entry.get(key)
             if val:
-                return datetime.fromtimestamp(mktime(val), tz=timezone.utc)
+                return parse_feed_time(val)
         return None
 
     def _fetch_html(self, url: str) -> Optional[str]:
@@ -72,10 +119,16 @@ class BaseScraper:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
         seen: set[str] = set()
         out: List[Article] = []
+        self.failures = []
 
         for feed_url in self.rss_urls:
             log.info("Fetching feed: %s", feed_url)
-            parsed = feedparser.parse(feed_url)
+            try:
+                parsed = fetch_feed(feed_url, timeout=self.timeout)
+            except SourceError as e:
+                log.error("Feed failed: %s", e)
+                self.failures.append(str(e))
+                continue
             for entry in parsed.entries:
                 url = entry.get("link")
                 if not url or url in seen:

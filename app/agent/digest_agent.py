@@ -24,5 +24,4 @@ class DigestAgent(BaseAgent):
             f"Content:\n{body}\n\n"
             "Write the summary."
         )
-        text = self.complete(prompt).strip()
-        return DigestResult(summary=text)
+        return DigestResult(summary=self.complete(prompt))

@@ -1,7 +1,11 @@
+import logging
 from dataclasses import dataclass
 from typing import List
 
 from .base import BaseAgent
+
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -18,10 +22,15 @@ class CuratorAgent(BaseAgent):
         "use the full 0-100 range, do not cluster scores."
     )
     temperature = 0.0
+    batch_size = 20  # keeps one prompt inside the free tier's tokens per minute
 
     def rank(self, *, profile_prompt: str, items: List[dict]) -> List[ScoredItem]:
-        if not items:
-            return []
+        result: List[ScoredItem] = []
+        for i in range(0, len(items), self.batch_size):
+            result.extend(self._rank_batch(profile_prompt, items[i : i + self.batch_size]))
+        return result
+
+    def _rank_batch(self, profile_prompt: str, items: List[dict]) -> List[ScoredItem]:
         lines = []
         for it in items:
             summary = (it.get("summary") or "")[:600]
@@ -35,11 +44,17 @@ class CuratorAgent(BaseAgent):
             "Return JSON of the form {\"scores\":[{\"id\":..,\"score\":..}]}."
         )
         data = self.complete_json(prompt)
-        scores = data.get("scores", [])
+        scores = data.get("scores")
+        if not isinstance(scores, list):
+            log.error("Curator reply had no list of scores; leaving %d items unranked", len(items))
+            return []
+        known = {it["id"] for it in items}
         result: List[ScoredItem] = []
         for s in scores:
             try:
-                result.append(ScoredItem(id=int(s["id"]), score=max(0, min(100, int(s["score"])))))
-            except (KeyError, TypeError, ValueError):
+                item = ScoredItem(id=int(s["id"]), score=max(0, min(100, int(s["score"]))))
+            except (KeyError, TypeError, ValueError, OverflowError):
                 continue
+            if item.id in known:  # ignore ids the model made up
+                result.append(item)
         return result

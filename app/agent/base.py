@@ -10,7 +10,8 @@ Provider resolution order:
 You can also force a custom endpoint via LLM_BASE_URL.
 
 Model resolution:
-  Groq periodically decommissions models (returning 404 model_not_found).
+  Groq periodically decommissions models (returning 404 model_not_found, or
+  400 model_decommissioned).
   We support a fallback chain: LLM_MODEL is tried first, then each entry in
   LLM_MODEL_FALLBACKS (comma-separated). The first model that works is
   cached for the rest of the run and logged loudly so ops can update the
@@ -21,15 +22,22 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
-from openai import NotFoundError, OpenAI
-from tenacity import retry, stop_after_attempt, wait_exponential
+from openai import APIStatusError, BadRequestError, NotFoundError, OpenAI
+from tenacity import (
+    retry,
+    retry_if_not_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 
 from ..config import LLM_MODEL, LLM_MODEL_FALLBACKS
 
 
 log = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 
 _GROQ_BASE_URL = "https://api.groq.com/openai/v1"
@@ -69,6 +77,22 @@ def _model_chain() -> List[str]:
     return chain
 
 
+class ModelsExhausted(RuntimeError):
+    """Every model in the chain has been retired."""
+
+
+def _model_is_gone(e: APIStatusError) -> bool:
+    """Groq answers 404 for an unknown model and 400 for a retired one."""
+    return isinstance(e, NotFoundError) or e.code == "model_decommissioned"
+
+
+def _parse_json_object(text: str) -> dict:
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError(f"Expected a JSON object, got {type(data).__name__}")
+    return data
+
+
 class BaseAgent:
     """LLM-backed agent.
 
@@ -83,22 +107,37 @@ class BaseAgent:
             self.client = client
         else:
             api_key, base_url = _resolve_client_config()
-            self.client = OpenAI(api_key=api_key, base_url=base_url)
+            self.client = OpenAI(api_key=api_key, base_url=base_url, max_retries=5)
 
     @property
     def model(self) -> str:
         return _active_model or LLM_MODEL
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=8))
-    def _chat(self, messages, *, response_format: Optional[dict] = None) -> str:
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(min=1, max=8),
+        retry=retry_if_not_exception_type(ModelsExhausted),
+        reraise=True,
+    )
+    def _chat(
+        self,
+        messages,
+        *,
+        response_format: Optional[dict] = None,
+        parse: Callable[[str], T] = str,
+    ) -> T:
+        """Call the LLM and return `parse(reply)`.
+
+        A blank reply, or one `parse` rejects with ValueError, is retried like
+        any other failure. A retired model moves on to the next in the chain.
+        """
         global _active_model
+        chain = _model_chain()
+        # Start from the model that worked last time, then try the others.
+        candidates = [m for m in [_active_model] if m] + [m for m in chain if m != _active_model]
         last_exc: Optional[Exception] = None
 
-        # Try the cached model first; fall back to the chain only if it 404s.
-        candidates = [_active_model] if _active_model else _model_chain()
         for model_name in candidates:
-            if model_name is None:
-                continue
             kwargs: Dict[str, Any] = {
                 "model": model_name,
                 "messages": messages,
@@ -108,30 +147,20 @@ class BaseAgent:
                 kwargs["response_format"] = response_format
             try:
                 resp = self.client.chat.completions.create(**kwargs)
-                if _active_model != model_name:
-                    if _active_model is not None:
-                        log.warning(
-                            "LLM model changed: '%s' -> '%s' (previous unavailable)",
-                            _active_model,
-                            model_name,
-                        )
-                    _active_model = model_name
-                return resp.choices[0].message.content or ""
-            except NotFoundError as e:
-                log.warning(
-                    "Model '%s' not available (404 model_not_found). "
-                    "Trying next in fallback chain.",
-                    model_name,
-                )
+            except (NotFoundError, BadRequestError) as e:
+                if not _model_is_gone(e):
+                    raise
+                log.warning("Model '%s' is not available (%s). Trying the next one.", model_name, e)
                 last_exc = e
-                # If we had cached this model, invalidate and restart the search.
-                if _active_model == model_name:
-                    _active_model = None
-                    candidates = _model_chain()
                 continue
+            _active_model = model_name
+            text = (resp.choices[0].message.content or "").strip()
+            if not text:
+                raise ValueError(f"Model '{model_name}' returned a blank reply")
+            return parse(text)
 
-        raise RuntimeError(
-            f"All models exhausted. Tried: {_model_chain()}. "
+        raise ModelsExhausted(
+            f"All models exhausted. Tried: {candidates}. "
             f"Update LLM_MODEL / LLM_MODEL_FALLBACKS (see https://console.groq.com/docs/models)."
         ) from last_exc
 
@@ -144,15 +173,12 @@ class BaseAgent:
         )
 
     def complete_json(self, user_prompt: str) -> dict:
-        raw = self._chat(
+        """Like `complete`, but the reply must be a JSON object."""
+        return self._chat(
             [
                 {"role": "system", "content": self.system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
             response_format={"type": "json_object"},
+            parse=_parse_json_object,
         )
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError:
-            log.error("Model returned non-JSON: %s", raw[:200])
-            raise

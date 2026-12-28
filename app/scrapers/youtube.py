@@ -2,19 +2,17 @@
 
 Uses the public channel RSS feed by default
 (https://www.youtube.com/feeds/videos.xml?channel_id=...). No API key required.
-Falls back to feedparser entries for video metadata.
 """
 from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
-from time import mktime
 from typing import List, Optional
 
-import feedparser
 from pydantic import BaseModel
 
 from ..config import YOUTUBE_CHANNELS, YouTubeChannel
+from .base import SourceError, fetch_feed, parse_feed_time
 
 
 log = logging.getLogger(__name__)
@@ -33,6 +31,7 @@ class YouTubeVideoItem(BaseModel):
 class YouTubeScraper:
     def __init__(self, channels: Optional[List[YouTubeChannel]] = None):
         self.channels = channels if channels is not None else YOUTUBE_CHANNELS
+        self.failures: List[str] = []
 
     def _feed_url(self, channel_id: str) -> str:
         return f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
@@ -41,10 +40,16 @@ class YouTubeScraper:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
         out: List[YouTubeVideoItem] = []
         seen: set[str] = set()
+        self.failures = []
 
         for ch in self.channels:
             log.info("Fetching YouTube channel: %s (%s)", ch.name, ch.channel_id)
-            parsed = feedparser.parse(self._feed_url(ch.channel_id))
+            try:
+                parsed = fetch_feed(self._feed_url(ch.channel_id))
+            except SourceError as e:
+                log.error("YouTube channel %s failed: %s", ch.name, e)
+                self.failures.append(f"{ch.name}: {e}")
+                continue
             channel_title = parsed.feed.get("title") if parsed.feed else ch.name
             for entry in parsed.entries:
                 video_id = entry.get("yt_videoid") or entry.get("id", "").split(":")[-1]
@@ -53,7 +58,7 @@ class YouTubeScraper:
                 published = None
                 tp = entry.get("published_parsed") or entry.get("updated_parsed")
                 if tp:
-                    published = datetime.fromtimestamp(mktime(tp), tz=timezone.utc)
+                    published = parse_feed_time(tp)
                 if published and published < cutoff:
                     continue
                 seen.add(video_id)

@@ -4,10 +4,18 @@ from typing import List
 from .base import BaseAgent
 
 
+DEFAULT_SUBJECT = "Your AI news digest"
+
+
 @dataclass
 class EmailContent:
-    subject: str
-    intro: str
+    subject: str = DEFAULT_SUBJECT
+    intro: str = ""
+
+
+def _one_line(value) -> str:
+    """Email headers can't contain line breaks. Non-text becomes empty."""
+    return " ".join(value.split()) if isinstance(value, str) else ""
 
 
 class EmailAgent(BaseAgent):
@@ -31,6 +39,6 @@ class EmailAgent(BaseAgent):
         )
         data = self.complete_json(prompt)
         return EmailContent(
-            subject=str(data.get("subject", "Your AI news digest")).strip()[:200],
-            intro=str(data.get("intro", "")).strip(),
+            subject=_one_line(data.get("subject"))[:200] or DEFAULT_SUBJECT,
+            intro=_one_line(data.get("intro")),
         )

@@ -1,11 +1,17 @@
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import String, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_MAX_AGE_DAYS
 from .models import AnthropicArticle, BlogArticle, Digest, OpenAIArticle, YouTubeVideo
+
+
+log = logging.getLogger(__name__)
 
 
 def _utcnow() -> datetime:
@@ -24,12 +30,38 @@ class Repository:
     # -- Bulk inserts ---------------------------------------------------------
 
     def _bulk_insert_ignore(self, model, rows: List[dict], conflict_cols: List[str]) -> int:
-        if not rows:
-            return 0
-        stmt = pg_insert(model).values(rows).on_conflict_do_nothing(index_elements=conflict_cols)
-        result = self.session.execute(stmt)
-        self.session.flush()
-        return result.rowcount or 0
+        """Insert row by row, so one bad row is skipped instead of losing the rest."""
+        n = 0
+        for row in rows:
+            values = self._fit_columns(model, row)
+            if values is None:
+                continue
+            stmt = pg_insert(model).values(values).on_conflict_do_nothing(
+                index_elements=conflict_cols
+            )
+            try:
+                with self.session.begin_nested():
+                    n += self.session.execute(stmt).rowcount or 0
+            except SQLAlchemyError as e:
+                log.error("Skipped a row for %s (%s): %s", model.__tablename__, row.get("url"), e)
+        return n
+
+    @staticmethod
+    def _fit_columns(model, row: dict) -> Optional[dict]:
+        """Drop NUL bytes and shorten over-long text. None if the URL can't fit,
+        because a shortened URL would be a wrong link."""
+        out = {}
+        for key, value in row.items():
+            if isinstance(value, str):
+                value = value.replace("\x00", "")
+                col = model.__table__.c[key].type
+                if isinstance(col, String) and col.length and len(value) > col.length:
+                    if key == "url":
+                        log.error("Skipped a row for %s: URL is too long", model.__tablename__)
+                        return None
+                    value = value[: col.length - 1] + "…"
+            out[key] = value
+        return out
 
     def bulk_create_anthropic_articles(self, rows: List[dict]) -> int:
         return self._bulk_insert_ignore(AnthropicArticle, rows, ["url"])
@@ -89,6 +121,7 @@ class Repository:
             .outerjoin(Digest, Digest.anthropic_article_id == AnthropicArticle.id)
             .where(Digest.id.is_(None))
             .where(AnthropicArticle.markdown.is_not(None))
+            .order_by(AnthropicArticle.published_at.desc().nullslast())
             .limit(limit)
         )
         return list(self.session.scalars(stmt))
@@ -99,6 +132,7 @@ class Repository:
             .outerjoin(Digest, Digest.openai_article_id == OpenAIArticle.id)
             .where(Digest.id.is_(None))
             .where(OpenAIArticle.markdown.is_not(None))
+            .order_by(OpenAIArticle.published_at.desc().nullslast())
             .limit(limit)
         )
         return list(self.session.scalars(stmt))
@@ -109,6 +143,7 @@ class Repository:
             .outerjoin(Digest, Digest.blog_article_id == BlogArticle.id)
             .where(Digest.id.is_(None))
             .where(BlogArticle.markdown.is_not(None))
+            .order_by(BlogArticle.published_at.desc().nullslast())
             .limit(limit)
         )
         return list(self.session.scalars(stmt))
@@ -126,6 +161,9 @@ class Repository:
             .outerjoin(Digest, Digest.youtube_video_id == YouTubeVideo.id)
             .where(Digest.id.is_(None))
             .where(YouTubeVideo.transcript_status.in_(("ok", "unavailable")))
+            # Newest first: videos with nothing to summarize never get a digest,
+            # and would otherwise fill the limit over time.
+            .order_by(YouTubeVideo.published_at.desc().nullslast())
             .limit(limit)
         )
         return list(self.session.scalars(stmt))
@@ -138,19 +176,28 @@ class Repository:
 
     # -- Curation / email ----------------------------------------------------
 
-    def unsent_digests(self, hours: int = 24) -> List[Digest]:
+    def unsent_digests(
+        self, hours: int = DIGEST_LOOKBACK_HOURS, max_age_days: int = EMAIL_MAX_AGE_DAYS
+    ) -> List[Digest]:
         """Digests eligible for ranking + emailing today.
+
+        The window is on `created_at`, when we summarized the story, so one that
+        was picked up by a late run still gets its turn. `max_age_days` is the
+        limit on the story's own age.
 
         Excludes near-duplicates (dup_of_id IS NOT NULL) — those are handled
         by ProcessDedup and surfaced under their canonical on the website.
         """
-        cutoff = _utcnow() - timedelta(hours=hours)
+        now = _utcnow()
         stmt = (
             select(Digest)
             .where(Digest.sent_at.is_(None))
             .where(Digest.dup_of_id.is_(None))
+            .where(func.trim(Digest.summary) != "")
+            .where(Digest.created_at >= now - timedelta(hours=hours))
             .where(
-                (Digest.published_at.is_(None)) | (Digest.published_at >= cutoff)
+                (Digest.published_at.is_(None))
+                | (Digest.published_at >= now - timedelta(days=max_age_days))
             )
             .order_by(Digest.score.desc().nullslast(), Digest.published_at.desc().nullslast())
         )

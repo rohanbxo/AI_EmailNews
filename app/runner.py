@@ -99,19 +99,24 @@ SCRAPER_REGISTRY: List[Tuple[str, object, Callable]] = [
 ]
 
 
-def run_all_scrapers(hours: int = DIGEST_LOOKBACK_HOURS) -> dict:
-    results: dict = {}
-    with get_session() as session:
-        repo = Repository(session)
-        for name, scraper, save_fn in SCRAPER_REGISTRY:
-            try:
-                n = save_fn(scraper, repo, hours)
-                results[name] = n
-                log.info("Scraper %s: saved %d new", name, n)
-            except Exception as e:  # noqa: BLE001
-                log.exception("Scraper %s failed: %s", name, e)
-                results[name] = -1
-    return results
+def run_all_scrapers(hours: int = DIGEST_LOOKBACK_HOURS) -> List[str]:
+    """Run every scraper and return a description of each source that failed.
+
+    Each scraper gets its own transaction, so one failure cannot undo what the
+    others saved.
+    """
+    failures: List[str] = []
+    for name, scraper, save_fn in SCRAPER_REGISTRY:
+        try:
+            with get_session() as session:
+                n = save_fn(scraper, Repository(session), hours)
+            log.info("Scraper %s: saved %d new", name, n)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Scraper %s failed: %s", name, e)
+            failures.append(f"{name}: {type(e).__name__}")
+            continue
+        failures.extend(f"{name}: {f}" for f in scraper.failures)
+    return failures
 
 
 def main() -> None:
