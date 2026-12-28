@@ -38,21 +38,3 @@ long_real = None
 try: long_real = ranking()
 except Exception as e: print("CHECK RANK failed", repr(e)[:400])
 
-client = R.paced_client()
-new = DigestAgent(client, model=BIG)
-cases = R._load_cases(); judge = SummaryJudge(client); started = time.time()
-olds = json.load(open("tests/evals/old_tmp.json"))
-class Old:
-    model = "old prompt"
-    def summarize(self, *, title, **_):
-        s = olds[next(c["id"] for c in cases if c["title"] == title)]
-        if s == "(declined)": raise R.NotEnoughContent(title)
-        return SimpleNamespace(summary=s)
-WORST = ("deprecation-dates", "regulation", "short-but-real", "release-numbers-1", "funding-buried-product", "unconfirmed-report")
-for case in cases:
-    if case["id"] in WORST:
-        try: x = R.score_case(new, judge, case)
-        except R.DailyLimitNear as e: print("CHECK stop", e); break
-        if x: print("CHECK CASE", case["id"], round(x.total, 1), x.faithfulness, x.informativeness, x.concision, x.no_hype, "|", x.summary_text, "|", x.notes.get("faithfulness"))
-raw = client._client.chat.completions.with_raw_response.create(model="openai/gpt-oss-20b", messages=[{"role": "user", "content": "Say ok"}])
-print("CHECK LEFT 20b", raw.headers.get("x-ratelimit-remaining-requests"), "120b", client.remaining)
