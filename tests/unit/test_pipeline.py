@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import daily_runner, runner
 from app.agent import embedding_agent
-from app.agent.digest_agent import DigestResult
+from app.agent.digest_agent import DigestResult, NotEnoughContent
 from app.agent.email_agent import DEFAULT_SUBJECT
 from app.database import Digest, Repository, get_session
 from app.database import engine
@@ -142,6 +142,67 @@ def test_one_failed_summary_keeps_the_rest_and_is_retried(monkeypatch):
     assert digests()["T2"].summary == "about T2"
 
 
+FOOTER = "Join my newsletter 👇\nhttps://news.test\nMy links\n👉 X: https://x.test/me\nSponsorships ✅\nhttps://biz.test"
+REAL = (
+    "We compare three open models on a laptop with 16 GB of memory. The smallest one "
+    "answers fastest, but the 12 billion parameter model makes half as many mistakes "
+    "on our 40 coding questions."
+)
+
+
+def add_video(name, description, channel="c", **kw):
+    with get_session() as s:
+        v = YouTubeVideo(
+            **{
+                "video_id": name,
+                "channel_id": channel,
+                "url": f"https://y.test/{name}",
+                "title": name,
+                "description": description,
+                "transcript_status": "unavailable",
+                "published_at": NOW,
+                **kw,
+            }
+        )
+        s.add(v)
+
+
+def test_videos_without_real_content_are_never_summarized(monkeypatch):
+    add_video("links only", FOOTER)
+    add_video("empty", None)
+    add_video("seen before", FOOTER, created_at=NOW - timedelta(days=2))
+    add_video("described", f"{REAL}\n\n{FOOTER}")
+    add_video("transcribed", FOOTER, transcript="hello", transcript_status="ok")
+    monkeypatch.setattr(process_digest, "DigestAgent", FlakyAgent)
+    service = ProcessDigest(new_since=NOW - timedelta(minutes=5))
+    assert service.run() == 2
+    assert set(digests()) == {"described", "transcribed"}
+    assert {v["title"] for v in service.skipped_videos} == {"links only", "empty"}
+
+
+def test_text_repeated_across_a_channel_is_not_content(monkeypatch):
+    # The same long paragraph under every video says nothing about any of them.
+    add_video("a", REAL)
+    add_video("b", REAL)
+    add_video("c", REAL, channel="other")
+    assert digest_service(monkeypatch).run() == 1
+    assert set(digests()) == {"c"}
+
+
+def test_item_the_model_cannot_summarize_is_skipped_not_failed(monkeypatch):
+    class Declines(FlakyAgent):
+        def summarize(self, *, title, **kw):
+            if title == "T1":
+                raise NotEnoughContent(title)
+            return super().summarize(title=title, **kw)
+
+    add_articles(1, 2)
+    monkeypatch.setattr(process_digest, "DigestAgent", Declines)
+    service = ProcessDigest()
+    assert (service.run(), service.failed) == (1, 0)
+    assert set(digests()) == {"T2"}
+
+
 # -- dedup ------------------------------------------------------------------
 
 
@@ -231,6 +292,21 @@ def test_run_fails_when_no_item_could_be_summarized(monkeypatch, outbox):
     with pytest.raises(RuntimeError, match="digests"):
         daily_runner.run_daily_pipeline()
     assert outbox == []
+
+
+def test_quiet_day_gets_a_short_honest_email(monkeypatch, outbox):
+    def scrape():
+        add_video("Clickbait <1>", FOOTER)
+        return []
+
+    monkeypatch.setattr(daily_runner, "run_all_scrapers", scrape)
+    monkeypatch.setattr("app.services.process_youtube.fetch_transcript", lambda _: None)
+    daily_runner.run_daily_pipeline()
+    (mail,) = outbox
+    assert mail["subject"] == "No new AI stories today"
+    assert "Clickbait &lt;1&gt;" in mail["html"]
+    assert "https://y.test/Clickbait" in mail["text"]
+    assert digests() == {}
 
 
 def test_first_run_with_a_wide_window_sends_at_most_top_n(monkeypatch, outbox):

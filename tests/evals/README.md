@@ -45,6 +45,11 @@ you find real-world failures. Format:
 }
 ```
 
+Some sources have nothing to summarize, and there the right answer is to decline.
+`"decline": "must"` marks those: declining scores 100, and a summary scores 0,
+because it can only be invented. With `"decline": "may"`, declining scores 100 and
+a summary is judged as usual. Declining any other article scores 0.
+
 ## Judge design
 
 1. **Independent judge:** `qwen/qwen3.8-27b` grades the summaries and never
@@ -91,7 +96,7 @@ difference is above zero.
 
 ## Cost and limits
 
-A run makes 25 calls to the model under test and 25 to the judge. Groq lists
+A run makes 28 calls to the model under test and up to 26 to the judge. Groq lists
 10 requests and 8,000 tokens a minute, and 100 requests a day, for each model,
 and the daily email shares them. `pacing.py` spaces the calls out and stops
 when 40 requests are left for the day, so a run takes several minutes and only

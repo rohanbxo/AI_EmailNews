@@ -23,7 +23,8 @@ class EmailAgent(BaseAgent):
         "You write the opening for a personalized daily AI news email. "
         "Output strict JSON: {\"subject\": \"...\", \"intro\": \"...\"}. "
         "Subject: <70 chars, specific, no clickbait. Intro: 2-3 sentences "
-        "framing today's top themes, conversational but not breezy."
+        "framing today's top themes, conversational but not breezy. Use only "
+        "facts from the items listed. Never add claims, numbers or advice."
     )
     temperature = 0.4
 

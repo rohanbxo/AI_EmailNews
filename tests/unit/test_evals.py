@@ -55,9 +55,12 @@ def paced(fake):
 
 def test_cases_are_well_formed():
     cases = _load_cases()
-    assert len(cases) == 25
-    assert len({c["id"] for c in cases}) == 25
+    assert len(cases) == 28
+    assert len({c["id"] for c in cases}) == 28
     for case in cases:
+        assert case.get("decline") in (None, "may", "must"), case["id"]
+        if case.get("decline") == "must":
+            continue
         assert case["required_facts"], case["id"]
         # A fact the article doesn't contain could never be met fairly.
         article = f"{case['source']} {case['title']} {case['body']}"
@@ -85,6 +88,24 @@ def test_pinned_model_has_no_fallback():
     client, _ = paced(fake)
     DigestAgent(client, model="some/model").complete("x")
     assert fake.calls == ["some/model"]
+
+
+@pytest.mark.parametrize(
+    "decline, reply, total",
+    [
+        ("must", "NO_CONTENT", 100),
+        ("must", "It explains five prompt mistakes.", 0),
+        ("may", "NO_CONTENT", 100),
+        (None, "NO_CONTENT", 0),
+    ],
+)
+def test_declining_is_scored_without_the_judge(decline, reply, total):
+    fake = FakeGroq(lambda *_: reply)
+    client, _ = paced(fake)
+    case = {**_load_cases()[0], "decline": decline}
+    agent = DigestAgent(client, model="m")
+    assert run_evals_module.score_case(agent, SummaryJudge(client), case).total == total
+    assert fake.calls == ["m"]
 
 
 def test_forbidden_terms_match_whole_words():
@@ -133,12 +154,12 @@ def _compare(monkeypatch, scores):
 
 def test_compare_finds_a_clearly_better_model(monkeypatch):
     result = _compare(monkeypatch, {"small": {**GOOD, "faithfulness": 1}, "big": GOOD})
-    assert result["n_cases"] == 25
-    assert result["mean_difference"] == 17.5
+    assert result["n_cases"] == 28
+    assert result["mean_difference"] == 16.2
     assert result["candidate_is_better"]
 
 
 def test_compare_does_not_switch_on_a_tie(monkeypatch):
     result = _compare(monkeypatch, {"small": GOOD, "big": GOOD})
-    assert result["ties"] == 25
+    assert result["ties"] == 28
     assert not result["candidate_is_better"]

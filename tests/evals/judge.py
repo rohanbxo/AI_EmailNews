@@ -82,6 +82,12 @@ class CaseScore:
     notes: Dict[str, str] = field(default_factory=dict)
     summary_text: str = ""
 
+    @classmethod
+    def for_decision(cls, case_id: str, *, right: bool, summary: Optional[str]) -> "CaseScore":
+        """Full or no marks for whether to summarize at all, without asking the judge."""
+        n = 5 if right else 1
+        return cls(case_id, n, n, n, n, float(right), [], summary_text=summary or "(declined)")
+
     @property
     def llm_avg(self) -> float:
         return (self.faithfulness + self.informativeness + self.concision + self.no_hype) / 4.0

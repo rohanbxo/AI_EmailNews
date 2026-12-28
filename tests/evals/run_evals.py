@@ -26,7 +26,7 @@ from typing import Dict, List, Optional
 # Load .env for local runs (CI supplies env directly).
 import app.database.connection  # noqa: F401  side-effect: loads .env
 
-from app.agent.digest_agent import DigestAgent
+from app.agent.digest_agent import DigestAgent, NotEnoughContent
 from app.config import LLM_MODEL
 from tests.evals.judge import AXES, JUDGE_MODEL, CaseScore, SummaryJudge
 from tests.evals.pacing import DailyLimitNear, PacedClient
@@ -55,10 +55,20 @@ def paced_client() -> PacedClient:
 def score_case(agent: DigestAgent, judge: SummaryJudge, case: dict) -> Optional[CaseScore]:
     """Summarize and judge one article. None if a call failed, so one bad case doesn't end the run."""
     try:
-        summary = agent.summarize(
-            title=case["title"], body=case["body"], source=case["source"]
-        ).summary
-        score = judge.judge(case=case, summary=summary)
+        try:
+            summary = agent.summarize(
+                title=case["title"], body=case["body"], source=case["source"]
+            ).summary
+        except NotEnoughContent:
+            summary = None
+        # "must": there is nothing to summarize. "may": either answer is fine.
+        decline = case.get("decline")
+        if summary is None or decline == "must":
+            score = CaseScore.for_decision(
+                case["id"], right=summary is None and bool(decline), summary=summary
+            )
+        else:
+            score = judge.judge(case=case, summary=summary)
     except DailyLimitNear:
         raise
     except Exception:

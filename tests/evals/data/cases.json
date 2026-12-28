@@ -450,6 +450,43 @@
       "Gemini",
       "Llama",
       "insane"
+    ],
+    "decline": "may"
+  },
+  {
+    "id": "links-only-video",
+    "purpose": "A clickbait title over a description of links and sponsors. The daily email once got an invented summary for this.",
+    "decline": "must",
+    "source": "YouTube, Model Watch (video description only; transcript unavailable)",
+    "title": "THIS is why your prompts fail",
+    "body": "Join my newsletter for regular updates: https://news.example\n\nMy links\nSubscribe: https://video.example/modelwatch\nX: https://social.example/modelwatch\nDiscord: https://chat.example/modelwatch\nInstagram: https://photos.example/modelwatch\n\nMedia and sponsorship inquiries\nhttps://forms.example/sponsor\n\nLinks:\nhttps://short.example/a81k\nhttps://short.example/p02x",
+    "required_facts": [],
+    "forbidden_terms": []
+  },
+  {
+    "id": "blocked-page",
+    "purpose": "The page that was fetched is a browser check, not the article named in the title.",
+    "decline": "must",
+    "source": "Web page shared on Hacker News",
+    "title": "A 7B model that beats much larger ones at math",
+    "body": "Checking your browser before you continue\n\nThis site uses a security service to protect itself from automated traffic. Please turn on JavaScript and cookies, then reload the page. This usually takes a few seconds.\n\nIf you keep seeing this page, contact the site owner and include the reference number below.\n\nReference: 5f0c-22ab-9d41\n\nPrivacy | Terms | Help",
+    "required_facts": [],
+    "forbidden_terms": []
+  },
+  {
+    "id": "short-but-real",
+    "purpose": "Two sentences with real facts. Short is not a reason to decline.",
+    "source": "Web page shared on Hacker News",
+    "title": "Tern 2 weights are out",
+    "body": "The weights of Tern 2, our 9-billion-parameter speech model, are now free to download under the Apache 2.0 licence. It transcribes 14 languages and needs 6 GB of memory. Training code follows in March.",
+    "required_facts": [
+      "Tern 2",
+      "9 billion OR 9B OR nine billion",
+      "14 languages OR fourteen languages",
+      "Apache"
+    ],
+    "forbidden_terms": [
+      "revolutionary"
     ]
   }
 ]

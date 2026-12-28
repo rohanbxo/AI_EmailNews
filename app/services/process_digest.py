@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import logging
-from typing import List, Tuple
+from datetime import datetime
+from typing import List, Optional, Tuple
 
-from ..agent import DigestAgent
+from ..agent import DigestAgent, NotEnoughContent
+from ..content import has_enough_text, real_text
 from ..database import Repository
 from .base import ProcessService
 
@@ -25,12 +27,17 @@ class ProcessDigest(ProcessService):
 
     name = "process_digests"
 
-    def __init__(self):
+    def __init__(self, new_since: Optional[datetime] = None):
+        """Videos first seen after `new_since` that can't be summarized are
+        collected in `skipped_videos`, so the email can still link to them."""
         self.agent = DigestAgent()
+        self.new_since = new_since
         self.failed = 0
+        self.skipped_videos: List[dict] = []
 
     def _run(self, repo: Repository) -> int:
         self.failed = 0
+        self.skipped_videos = []
         n = 0
         for body, source, fields in self._pending(repo):
             try:
@@ -38,6 +45,8 @@ class ProcessDigest(ProcessService):
                 repo.create_digest(summary=result.summary, **fields)
                 repo.session.commit()
                 n += 1
+            except NotEnoughContent:
+                log.info("Nothing to summarize in %s (%s)", fields["url"], fields["title"][:60])
             except Exception:  # noqa: BLE001
                 repo.session.rollback()
                 self.failed += 1
@@ -75,18 +84,22 @@ class ProcessDigest(ProcessService):
             add(art, art.markdown or "", label, art.source, "blog_article_id")
 
         for vid in repo.youtube_needing_digest():
-            body = vid.transcript or vid.description or ""
-            if not body.strip():
-                # Nothing at all to summarize — skip so we don't produce
-                # a garbage LLM output from an empty prompt.
-                log.info(
-                    "Skipping video %s (%s): no transcript and no description",
-                    vid.video_id,
-                    vid.title[:60],
-                )
-                continue
             label = f"YouTube — {vid.channel_title or vid.channel_id}"
-            if not (vid.transcript_status == "ok" and vid.transcript):
+            if vid.transcript_status == "ok" and vid.transcript:
+                body = vid.transcript
+            else:
+                body = real_text(vid.description, repo.channel_descriptions(vid))
+                if not has_enough_text(body):
+                    # Given only links and a title, the model invents a summary.
+                    log.info(
+                        "Skipping video %s (%s): no transcript, and the description "
+                        "has no real content",
+                        vid.video_id,
+                        vid.title[:60],
+                    )
+                    if self.new_since and vid.created_at >= self.new_since:
+                        self.skipped_videos.append({"title": vid.title, "url": vid.url})
+                    continue
                 # Cue the LLM that this is description-only so it doesn't
                 # invent details the transcript would have contained.
                 label += " (video description only; transcript unavailable)"
