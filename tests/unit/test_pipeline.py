@@ -2,14 +2,17 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 
 from app import daily_runner, runner
 from app.agent import embedding_agent
 from app.agent.digest_agent import DigestResult
 from app.agent.email_agent import DEFAULT_SUBJECT
 from app.database import Digest, Repository, get_session
-from app.database.models import BlogArticle, OpenAIArticle
+from app.database import engine
+from app.database import migrate as migrations
+from app.database.models import BlogArticle, OpenAIArticle, YouTubeVideo
 from app.services import process_dedup, process_digest, process_email
 from app.services.process_dedup import ProcessDedup
 from app.services.process_digest import ProcessDigest
@@ -234,3 +237,114 @@ def test_first_run_with_a_wide_window_sends_at_most_top_n(monkeypatch, outbox):
     for i in range(30):
         add_digest(f"story{i}", score=i, published_at=NOW - timedelta(hours=60))
     assert process_email.run() == process_email.EMAIL_TOP_N == 10
+
+
+def test_story_is_recorded_before_sending_and_restored_if_sending_fails(monkeypatch):
+    add_digest("story")
+    seen = []
+
+    def fail(**_):
+        seen.append(digests()["story"].sent_at)
+        raise OSError("smtp down")
+
+    monkeypatch.setattr(process_email, "send_email", fail)
+    with pytest.raises(OSError):
+        process_email.run()
+    assert seen[0] is not None
+    assert digests()["story"].sent_at is None
+
+
+def test_email_drops_unsafe_links(outbox):
+    add_digest("story", url="javascript:alert(1)")
+    process_email.run()
+    assert "javascript:" not in outbox[0]["html"] + outbox[0]["text"]
+
+
+# -- transcripts ------------------------------------------------------------
+
+
+def test_only_recent_videos_without_a_digest_are_retried(db):
+    def video(name, status, age_days=0):
+        v = YouTubeVideo(
+            video_id=name,
+            channel_id="c",
+            url="https://y.test",
+            title=name,
+            transcript_status=status,
+            created_at=NOW - timedelta(days=age_days),
+        )
+        db.add(v)
+        db.flush()
+        return v.id
+
+    video("new", "pending")
+    video("blocked", "unavailable", 1)
+    video("given up", "unavailable", 5)
+    video("done", "ok")
+    summarized = video("summarized", "unavailable", 1)
+    db.commit()
+    add_digest("from description", youtube_video_id=summarized)
+    found = {v.video_id for v in Repository(db).youtube_needing_transcript()}
+    assert found == {"new", "blocked"}
+
+
+# -- database ---------------------------------------------------------------
+
+
+def test_one_digest_per_article():
+    add_articles(1)
+    with get_session() as s:
+        article_id = s.scalar(select(BlogArticle.id))
+    add_digest("a", blog_article_id=article_id)
+    with pytest.raises(IntegrityError):
+        add_digest("b", blog_article_id=article_id)
+
+
+def test_migration_survives_existing_duplicates():
+    index = "uq_digest_blog_article"
+
+    def exists():
+        with engine.begin() as c:
+            return c.scalar(text("SELECT to_regclass(:n)"), {"n": index}) is not None
+
+    with engine.begin() as c:
+        c.execute(text(f"DROP INDEX {index}"))
+    add_articles(1)
+    with get_session() as s:
+        article_id = s.scalar(select(BlogArticle.id))
+    add_digest("a", blog_article_id=article_id)
+    second = add_digest("b", blog_article_id=article_id)
+
+    migrations.main()
+    assert not exists()
+    assert set(digests()) == {"a", "b"}
+
+    with get_session() as s:
+        s.delete(s.get(Digest, second))
+    migrations.main()
+    assert exists()
+
+
+# -- outside monitor --------------------------------------------------------
+
+
+def test_monitor_is_pinged_only_after_a_good_run(monkeypatch, outbox):
+    pings = []
+
+    class Ok:
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setenv("HEALTHCHECK_URL", "https://hc.test/x")
+    monkeypatch.setattr(
+        daily_runner.requests, "get", lambda url, **_: pings.append(url) or Ok()
+    )
+    monkeypatch.setattr(daily_runner, "run_all_scrapers", lambda: [])
+    daily_runner.run_daily_pipeline()
+    assert pings == ["https://hc.test/x"]
+
+    add_articles(1)
+    monkeypatch.setattr(process_digest, "DigestAgent", lambda: FlakyAgent(("T1",)))
+    with pytest.raises(RuntimeError):
+        daily_runner.run_daily_pipeline()
+    assert len(pings) == 1

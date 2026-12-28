@@ -15,26 +15,75 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..config import EMAIL_TOP_N
 from ..database import Digest, get_session
+from ..links import safe_url
 from ..profiles import USER_PROFILE
 
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+templates.env.filters["safe_url"] = safe_url
 
 app = FastAPI(
     title="AI News Digest Archive",
     description="Personalized AI news, delivered daily.",
     docs_url=None,
     redoc_url=None,
+    openapi_url=None,
 )
+
+_SECURITY_HEADERS = {
+    # Pages use inline styles and no scripts, images or outside resources.
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
+
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.update(_SECURITY_HEADERS)
+    return response
+
+
+def _error_page(request: Request, status: int, message: str) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "error.html",
+        {"message": message, "profile": USER_PROFILE},
+        status_code=status,
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+def _http_error(request: Request, exc: StarletteHTTPException) -> HTMLResponse:
+    message = "This page does not exist." if exc.status_code == 404 else "Something went wrong."
+    return _error_page(request, exc.status_code, message)
+
+
+@app.exception_handler(RequestValidationError)
+def _bad_address(request: Request, exc: RequestValidationError) -> HTMLResponse:
+    return _error_page(request, 404, "This page does not exist.")
+
+
+@app.exception_handler(Exception)
+def _server_error(request: Request, exc: Exception) -> HTMLResponse:
+    response = _error_page(request, 500, "Something went wrong. Please try again in a minute.")
+    response.headers.update(_SECURITY_HEADERS)  # this one runs outside the middleware
+    return response
 
 
 # -- helpers ----------------------------------------------------------------
@@ -132,7 +181,7 @@ def index(request: Request) -> HTMLResponse:
 
 
 @app.get("/archive", response_class=HTMLResponse)
-def archive(request: Request, page: int = Query(1, ge=1)) -> HTMLResponse:
+def archive(request: Request, page: int = Query(1, ge=1, le=10_000)) -> HTMLResponse:
     page_size = 7  # one week per page
     with get_session() as s:
         # distinct sent dates, newest first
@@ -169,16 +218,18 @@ def archive(request: Request, page: int = Query(1, ge=1)) -> HTMLResponse:
 
 
 @app.get("/digest/{digest_id}", response_class=HTMLResponse)
-def digest_detail(request: Request, digest_id: int) -> HTMLResponse:
+def digest_detail(
+    request: Request, digest_id: int = PathParam(ge=1, le=2_147_483_647)
+) -> Response:
     with get_session() as s:
         d = s.get(Digest, digest_id)
+        # Duplicates are never emailed, so send their links to the original.
+        if d is not None and d.dup_of_id is not None:
+            original = s.get(Digest, d.dup_of_id)
+            if original is not None and original.sent_at is not None:
+                return RedirectResponse(f"/digest/{original.id}")
         if d is None or d.sent_at is None:
-            raise HTTPException(status_code=404, detail="Digest not found")
-        # If someone deep-links a duplicate, redirect them to the canonical.
-        if d.dup_of_id is not None:
-            canonical = s.get(Digest, d.dup_of_id)
-            if canonical is not None:
-                d = canonical
+            raise HTTPException(status_code=404)
         # Serialize inside the session — `duplicates` is lazy-loaded.
         item = _serialize(d, include_dups=True)
     return templates.TemplateResponse(

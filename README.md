@@ -33,7 +33,7 @@ A small FastAPI app at [app/web/main.py](app/web/main.py) publishes past digests
 
 - `/` — today's digest
 - `/archive` — paginated list of past digests grouped by day
-- `/digest/{id}` — single digest deep-link (used in the email)
+- `/digest/{id}` — one story, with a link to the original article
 - `/evals` — latest summary-quality report
 
 It's read-only and reuses the same Neon Postgres database. Deploy it to Render free tier with the included [render.yaml](render.yaml) — see [DEPLOYMENT.md](DEPLOYMENT.md) for the walkthrough.

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Dict, List
 
@@ -125,6 +126,16 @@ class SummaryJudge(BaseAgent):
             )
 
 
+# Models like to write "SWE‑bench" and "82.1 %" with special hyphens and spaces.
+_HYPHENS = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-")
+
+
+def _normalize(text: str) -> str:
+    """Lower-case, with plain hyphens and single plain spaces."""
+    text = unicodedata.normalize("NFKC", text.translate(_HYPHENS))
+    return " ".join(text.lower().split())
+
+
 def _clamp(x: int) -> int:
     return max(1, min(5, x))
 
@@ -132,16 +143,16 @@ def _clamp(x: int) -> int:
 def _check_required(summary: str, expected: List[str]) -> float:
     if not expected:
         return 1.0
-    s = summary.lower()
+    s = _normalize(summary)
     hits = 0
     for e in expected:
         # "A OR B" -> pass if either substring is present
-        alternatives = [a.strip().lower() for a in e.split(" OR ")]
+        alternatives = [_normalize(a) for a in e.split(" OR ")]
         if any(a in s for a in alternatives):
             hits += 1
     return hits / len(expected)
 
 
 def _check_forbidden(summary: str, forbidden: List[str]) -> List[str]:
-    s = summary.lower()
-    return [f for f in forbidden if f.lower() in s]
+    s = _normalize(summary)
+    return [f for f in forbidden if _normalize(f) in s]

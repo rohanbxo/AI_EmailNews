@@ -2,7 +2,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, List, Optional
 
-from sqlalchemy import String, func, select
+from sqlalchemy import String, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -12,6 +12,9 @@ from .models import AnthropicArticle, BlogArticle, Digest, OpenAIArticle, YouTub
 
 
 log = logging.getLogger(__name__)
+
+
+TRANSCRIPT_RETRY_DAYS = 3
 
 
 def _utcnow() -> datetime:
@@ -105,9 +108,23 @@ class Repository:
         return list(self.session.scalars(stmt))
 
     def youtube_needing_transcript(self, limit: int = 50) -> List[YouTubeVideo]:
+        """New videos, plus recent ones whose transcript could not be fetched.
+
+        A block is often temporary. Videos that already have a digest, written
+        from their description, are not retried.
+        """
+        retry_since = _utcnow() - timedelta(days=TRANSCRIPT_RETRY_DAYS)
         stmt = (
             select(YouTubeVideo)
-            .where(YouTubeVideo.transcript_status == "pending")
+            .outerjoin(Digest, Digest.youtube_video_id == YouTubeVideo.id)
+            .where(Digest.id.is_(None))
+            .where(
+                or_(
+                    YouTubeVideo.transcript_status == "pending",
+                    (YouTubeVideo.transcript_status == "unavailable")
+                    & (YouTubeVideo.created_at >= retry_since),
+                )
+            )
             .order_by(YouTubeVideo.published_at.desc().nullslast())
             .limit(limit)
         )
@@ -207,10 +224,15 @@ class Repository:
         ids = list(digest_ids)
         if not ids:
             return
-        now = _utcnow()
-        for d in self.session.scalars(select(Digest).where(Digest.id.in_(ids))):
-            d.sent_at = now
-        self.session.flush()
+        self.session.execute(
+            update(Digest).where(Digest.id.in_(ids)).values(sent_at=_utcnow())
+        )
+
+    def mark_digests_unsent(self, digest_ids: Iterable[int]) -> None:
+        """Undo `mark_digests_sent` after the email failed to go out."""
+        self.session.execute(
+            update(Digest).where(Digest.id.in_(list(digest_ids))).values(sent_at=None)
+        )
 
     def update_digest_score(self, digest_id: int, score: int) -> None:
         d = self.session.get(Digest, digest_id)
