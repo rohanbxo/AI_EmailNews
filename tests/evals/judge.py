@@ -50,17 +50,22 @@ CANDIDATE SUMMARY:
 {summary}
 ---
 
-Score the CANDIDATE SUMMARY on each axis (integer 1-5, 5 is best).
-Then give one short sentence of reasoning per axis.
+First list the problems: each claim the source does not support, each important
+fact that is missing, and each sentence that adds nothing. Then score the
+CANDIDATE SUMMARY on each axis (integer 1-5) and give one short sentence of
+reasoning per axis.
+
+On every axis, 5 = no problem found, 4 = one minor problem, 3 = one serious or
+several minor problems, 2 = several serious problems, 1 = fails.
 
 Axes:
-- faithfulness: every claim in the summary is supported by the source, including its title and publisher. Hallucinations = 1.
-- informativeness: preserves the most important numbers, names, benchmarks, and mechanisms from the source. Vague summary = 1. If the source itself has little information, a summary that says so is a 5.
-- concision: 3-5 sentences, no padding or filler. Padding = 1.
-- no_hype: avoids marketing language ("revolutionary", "unprecedented", "game-changing"). Any such term = 1.
+- faithfulness: every claim in the summary is supported by the source, including its title and publisher. A wrong number, a wrong subject or a rumor told as fact is serious.
+- informativeness: preserves the most important numbers, names, caveats and mechanisms from the source. If the source itself has little information, a summary that says so is a 5.
+- concision: at most 5 sentences, no padding or filler.
+- no_hype: avoids marketing language ("revolutionary", "unprecedented", "game-changing").
 
 Return strict JSON of the form:
-{{"faithfulness": <int>, "informativeness": <int>, "concision": <int>, "no_hype": <int>,
+{{"problems": ["..."], "faithfulness": <int>, "informativeness": <int>, "concision": <int>, "no_hype": <int>,
   "notes": {{"faithfulness": "...", "informativeness": "...", "concision": "...", "no_hype": "..."}}}}
 """
 

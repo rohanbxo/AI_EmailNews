@@ -31,19 +31,30 @@ class PacedClient:
         self,
         client: Any,
         *,
+        judge: Optional[str] = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ):
         self._client = client
+        self._judge = judge  # the daily email doesn't use it, so nothing is kept back
         self._clock = clock
         self._sleep = sleep
         self._ready_at: Dict[str, float] = {}
         self.remaining: Dict[str, int] = {}
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
+    def check_enough_for(self, model: str, calls: int) -> None:
+        """Stop now if `calls` more requests won't fit, instead of halfway through."""
+        left = self.remaining.get(model)
+        if left is not None and left - calls < KEEP_FOR_DAILY_RUN:
+            raise DailyLimitNear(
+                f"{calls} more requests to '{model}' are needed but only {left} are left "
+                f"today, and {KEEP_FOR_DAILY_RUN} are kept for the daily email. Try again later."
+            )
+
     def _create(self, *, model: str, **kwargs: Any) -> Any:
         left = self.remaining.get(model)
-        if left is not None and left <= KEEP_FOR_DAILY_RUN:
+        if model != self._judge and left is not None and left <= KEEP_FOR_DAILY_RUN:
             raise DailyLimitNear(
                 f"Only {left} requests to '{model}' are left today, and "
                 f"{KEEP_FOR_DAILY_RUN} are kept for the daily email. Try again later."
@@ -64,8 +75,9 @@ class PacedClient:
             60 / REQUESTS_PER_MINUTE, 60 * tokens / TOKENS_PER_MINUTE
         )
         log.info(
-            "%s: %d tokens, %s of %s requests left today",
+            "%s: %d tokens, %s of %s requests left today (full again in %s)",
             model, tokens, requests_left, raw.headers.get("x-ratelimit-limit-requests"),
+            raw.headers.get("x-ratelimit-reset-requests"),
         )
         return response
 

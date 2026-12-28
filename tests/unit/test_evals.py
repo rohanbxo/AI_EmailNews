@@ -7,6 +7,7 @@ import pytest
 from app.agent import base as agent_base
 from app.agent.digest_agent import DigestAgent
 from tests.evals import compare as compare_module
+from tests.evals import run_evals as run_evals_module
 from tests.evals.judge import JUDGE_MODEL, SummaryJudge, _check_forbidden, _check_required
 from tests.evals.pacing import DailyLimitNear, PacedClient
 from tests.evals.run_evals import _load_cases
@@ -104,6 +105,14 @@ def test_requests_are_kept_for_the_daily_run():
     client.chat.completions.create(model="m", messages=[])
     with pytest.raises(DailyLimitNear):
         client.chat.completions.create(model="m", messages=[])
+
+
+def test_a_run_that_will_not_fit_stops_after_one_article(monkeypatch):
+    fake = FakeGroq(lambda *_: json.dumps(GOOD), left=60)
+    monkeypatch.setattr(run_evals_module, "paced_client", lambda: paced(fake)[0])
+    with pytest.raises(DailyLimitNear):
+        run_evals_module.run_evals()
+    assert len(fake.calls) == 2
 
 
 def _compare(monkeypatch, scores):

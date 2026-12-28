@@ -49,7 +49,7 @@ def _load_cases() -> List[dict]:
 
 
 def paced_client() -> PacedClient:
-    return PacedClient(DigestAgent().client)
+    return PacedClient(DigestAgent().client, judge=JUDGE_MODEL)
 
 
 def score_case(agent: DigestAgent, judge: SummaryJudge, case: dict) -> Optional[CaseScore]:
@@ -85,7 +85,9 @@ def run_evals() -> dict:
     started = time.time()
     scores: List[CaseScore] = []
     failed: List[str] = []
-    for case in cases:
+    for done, case in enumerate(cases):
+        if done == 1:  # the first reply says how many requests are left
+            client.check_enough_for(LLM_MODEL, len(cases) - done)
         score = score_case(agent, judge, case)
         if score:
             scores.append(score)
