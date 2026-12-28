@@ -6,6 +6,9 @@ on:
     - cron: "0 13 * * *"
   workflow_dispatch: {}  # allow manual runs from the Actions tab
 
+permissions:
+  contents: read
+
 concurrency:
   group: daily-digest
   cancel-in-progress: false
@@ -13,19 +16,19 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25  # calls wait when Groq asks us to slow down
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6
         with:
           python-version: "3.12"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
         with:
           version: "latest"
 
@@ -40,6 +43,7 @@ jobs:
           MY_EMAIL: ${{ secrets.MY_EMAIL }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
           WEBSHARE_USERNAME: ${{ secrets.WEBSHARE_USERNAME }}
           WEBSHARE_PASSWORD: ${{ secrets.WEBSHARE_PASSWORD }}
           LLM_MODEL: ${{ vars.LLM_MODEL || 'openai/gpt-oss-20b' }}

@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Callable, List
+
+import requests
 
 from .database import Base, engine
 from .database.migrate import main as _run_migrations
@@ -22,6 +25,22 @@ def _ensure_schema() -> None:
     # Register models on import side-effect via app.database.__init__
     Base.metadata.create_all(engine)
     _run_migrations()
+
+
+def _ping_healthcheck() -> None:
+    """Tell an outside monitor that today's run worked, if one is set up.
+
+    GitHub can delay, skip or switch off a schedule without telling anyone, so
+    only something outside GitHub can notice a run that never happened.
+    """
+    url = os.getenv("HEALTHCHECK_URL")
+    if not url:
+        return
+    try:
+        requests.get(url, timeout=10).raise_for_status()
+    except requests.RequestException as e:
+        # The URL is a secret, so log only the kind of error.
+        log.warning("Health check ping failed: %s", type(e).__name__)
 
 
 def run_daily_pipeline() -> None:
@@ -70,6 +89,7 @@ def run_daily_pipeline() -> None:
 
     if problems:
         raise RuntimeError("Finished with failed steps: " + "; ".join(problems))
+    _ping_healthcheck()
     log.info("=== Daily pipeline done ===")
 
 
