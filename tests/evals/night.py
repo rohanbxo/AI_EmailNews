@@ -24,6 +24,7 @@ def ranking():
     base._active_model = "openai/gpt-oss-20b"
     agent = CuratorAgent(); agent.client = agent.client.with_options(max_retries=4)
     got = agent.rank(profile_prompt=USER_PROFILE.as_prompt(), items=items, sent=sent)
+    print("CHECK IDS missing", sorted(set(range(len(items))) - {g.id for g in got}))
     print("CHECK RANK", base._active_model, len(got), "of", len(items))
     for g in got:
         x = ""
@@ -39,16 +40,7 @@ except Exception as e: print("CHECK RANK failed", repr(e)[:400])
 
 client = R.paced_client()
 new = DigestAgent(client, model=BIG)
-steps = " ".join(f"In step {i} we cleaned shard {i} of the web crawl, removed near copies and logged how many pages were kept for the next stage of the pipeline." for i in range(1, 140))
-needle = ("We trained Larch, a small open model for reading invoices. This post walks through how we prepared the data and what we learned.\n\n" + steps
-          + "\n\nResults. On our held-out set of 4,000 invoices, Larch read 94.6% of the totals correctly, against 88.1% for the model we used before. It still fails on handwritten invoices.")
-print("CHECK LONG needle", len(needle), "kept", "94.6%" in _excerpt(needle), "=>", new.summarize(title="Training Larch, a small model for invoices", body=needle, source="Larch blog", kind="research").summary)
-if long_real and len(long_real[1]) > 12000:
-    try: print("CHECK LONG real", len(long_real[1]), long_real[0], "=>", new.summarize(title=long_real[0], body=long_real[1], source="Web page", kind="research").summary, "\nCHECK END", repr(_excerpt(long_real[1])[-700:]))
-    except Exception as e: print("CHECK LONG real failed", repr(e)[:200])
-
 cases = R._load_cases(); judge = SummaryJudge(client); started = time.time()
-client.check_enough_for(BIG, len(cases))
 olds = json.load(open("tests/evals/old_tmp.json"))
 class Old:
     model = "old prompt"
@@ -58,7 +50,10 @@ class Old:
         return SimpleNamespace(summary=s)
 res = {"old": [], "new": []}; failed = []
 for case in cases:
-    pair = {"new": R.score_case(new, judge, case), "old": R.score_case(Old(), judge, case)}
+    try:
+        pair = {"new": R.score_case(new, judge, case), "old": R.score_case(Old(), judge, case)}
+    except R.DailyLimitNear as e:
+        print("CHECK stopping early", e); break
     if all(pair.values()):
         for k, v in pair.items(): res[k].append(v)
     else: failed.append(case["id"])

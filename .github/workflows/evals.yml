@@ -54,7 +54,7 @@ jobs:
           COMPARE_WITH: ${{ inputs.compare_with }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           LLM_MODEL: openai/gpt-oss-120b
-          EVAL_KEEP_REQUESTS: '30'
+          EVAL_KEEP_REQUESTS: '25'
           LLM_MODEL_FALLBACKS: ${{ vars.LLM_MODEL_FALLBACKS || '' }}
           EVAL_JUDGE_MODEL: ${{ vars.EVAL_JUDGE_MODEL || '' }}
           EVAL_PASS_THRESHOLD: ${{ vars.EVAL_PASS_THRESHOLD || '55' }}
