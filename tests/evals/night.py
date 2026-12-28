@@ -48,14 +48,11 @@ class Old:
         s = olds[next(c["id"] for c in cases if c["title"] == title)]
         if s == "(declined)": raise R.NotEnoughContent(title)
         return SimpleNamespace(summary=s)
-res = {"old": [], "new": []}; failed = []
+WORST = ("deprecation-dates", "regulation", "short-but-real", "release-numbers-1", "funding-buried-product", "unconfirmed-report")
 for case in cases:
-    try:
-        pair = {"new": R.score_case(new, judge, case), "old": R.score_case(Old(), judge, case)}
-    except R.DailyLimitNear as e:
-        print("CHECK stopping early", e); break
-    if all(pair.values()):
-        for k, v in pair.items(): res[k].append(v)
-    else: failed.append(case["id"])
-reports = {k: R._build_report(v, started, failed, model=m) for (k, v), m in zip(res.items(), ("old prompt", BIG))}
-print("RESULT " + json.dumps(compare_reports(reports["old"], reports["new"])))
+    if case["id"] in WORST:
+        try: x = R.score_case(new, judge, case)
+        except R.DailyLimitNear as e: print("CHECK stop", e); break
+        if x: print("CHECK CASE", case["id"], round(x.total, 1), x.faithfulness, x.informativeness, x.concision, x.no_hype, "|", x.summary_text, "|", x.notes.get("faithfulness"))
+raw = client._client.chat.completions.with_raw_response.create(model="openai/gpt-oss-20b", messages=[{"role": "user", "content": "Say ok"}])
+print("CHECK LEFT 20b", raw.headers.get("x-ratelimit-remaining-requests"), "120b", client.remaining)
