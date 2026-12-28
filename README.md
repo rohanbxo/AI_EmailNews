@@ -1,11 +1,11 @@
 # AI News Aggregator
 
-A daily personalized AI news digest. It collects posts from five AI blogs and newsletters and a set of YouTube channels, summarizes them with an LLM, merges stories covered by more than one source, ranks them against your interests, and emails you the top items. A small FastAPI site publishes the archive.
+A daily personalized AI news digest. It collects posts from five AI blogs and newsletters, Hacker News, GitHub Trending and a set of YouTube channels, ranks them against your interests, summarizes the best ones with an LLM, merges stories covered by more than one source, and emails you the top items. A small FastAPI site publishes the archive.
 
 Runs on a **fully free stack**: Groq (`openai/gpt-oss-20b`) + Neon Postgres + GitHub Actions + Gmail SMTP, with the web app hosted on Render free tier.
 
-- **Sources:** Anthropic, OpenAI, Hugging Face, Import AI, Latent Space, and configurable YouTube channels
-- **Pipeline:** scrape → markdown/transcripts → summarize → semantic dedup → rank → email
+- **Sources:** Anthropic, OpenAI, Hugging Face, Import AI, Latent Space, popular AI stories on Hacker News, AI repositories on GitHub Trending, and configurable YouTube channels
+- **Pipeline:** scrape → markdown/transcripts → rank → summarize → semantic dedup → email
 - **Model fallback:** if Groq removes or retires the primary model, the next one in the chain is tried
 - **Failures are visible:** a source that cannot be read is named in the email and on the Actions run page, and a failed step marks the run as failed without stopping the email
 - **Personalized:** ranking uses your interest profile in [app/profiles/user_profile.py](app/profiles/user_profile.py)
@@ -60,6 +60,7 @@ The lowest score is an article with almost no content. Six cases catch regressio
 - **Your interests** — edit `USER_PROFILE` in [app/profiles/user_profile.py](app/profiles/user_profile.py)
 - **YouTube channels** — edit `YOUTUBE_CHANNELS` in [app/config.py](app/config.py)
 - **How many items in the email** — `EMAIL_TOP_N` in `.env`
+- **How picky it is** — `MIN_SCORE` drops weak stories, `MAX_PER_SOURCE` limits each source
 - **Schedule** — `cron:` line in [.github/workflows/daily.yml](.github/workflows/daily.yml)
 - **LLM model / provider** — `LLM_MODEL` and `LLM_MODEL_FALLBACKS` in `.env`. The provider is the first API key found: Groq, then Gemini, then OpenAI
 

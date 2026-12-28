@@ -26,7 +26,12 @@ class _TimestampMixin:
     )
 
 
-class AnthropicArticle(Base, _TimestampMixin):
+class _ScoredMixin:
+    # Relevance (0-100), set before summarizing. Null means not ranked yet.
+    score = Column(Integer)
+
+
+class AnthropicArticle(Base, _TimestampMixin, _ScoredMixin):
     __tablename__ = "anthropic_articles"
 
     id = Column(Integer, primary_key=True)
@@ -43,7 +48,7 @@ class AnthropicArticle(Base, _TimestampMixin):
     __table_args__ = (Index("ix_anthropic_published_at", "published_at"),)
 
 
-class OpenAIArticle(Base, _TimestampMixin):
+class OpenAIArticle(Base, _TimestampMixin, _ScoredMixin):
     __tablename__ = "openai_articles"
 
     id = Column(Integer, primary_key=True)
@@ -60,7 +65,7 @@ class OpenAIArticle(Base, _TimestampMixin):
     __table_args__ = (Index("ix_openai_published_at", "published_at"),)
 
 
-class YouTubeVideo(Base, _TimestampMixin):
+class YouTubeVideo(Base, _TimestampMixin, _ScoredMixin):
     __tablename__ = "youtube_videos"
 
     id = Column(Integer, primary_key=True)
@@ -82,7 +87,7 @@ class YouTubeVideo(Base, _TimestampMixin):
     )
 
 
-class BlogArticle(Base, _TimestampMixin):
+class BlogArticle(Base, _TimestampMixin, _ScoredMixin):
     """Generic blog article from any RSS source.
 
     Rather than create a new table for every new source, additional RSS

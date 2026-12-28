@@ -1,13 +1,13 @@
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Set
 
 from sqlalchemy import String, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_MAX_AGE_DAYS
+from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_MAX_AGE_DAYS, MIN_SCORE
 from .models import AnthropicArticle, BlogArticle, Digest, OpenAIArticle, YouTubeVideo
 
 
@@ -83,6 +83,13 @@ class Repository:
 
     def bulk_create_blog_articles(self, rows: List[dict]) -> int:
         return self._bulk_insert_ignore(BlogArticle, rows, ["url"])
+
+    def known_article_urls(self, urls: List[str]) -> Set[str]:
+        """Which of these are already stored as Anthropic or OpenAI articles."""
+        known: Set[str] = set()
+        for model in (AnthropicArticle, OpenAIArticle):
+            known.update(self.session.scalars(select(model.url).where(model.url.in_(urls))))
+        return known
 
     # -- Fetchers for processors ---------------------------------------------
 
@@ -203,6 +210,9 @@ class Repository:
         )
         return list(self.session.scalars(stmt))
 
+    def set_item_score(self, model, row_id: int, score: int) -> None:
+        self.session.execute(update(model).where(model.id == row_id).values(score=score))
+
     def create_digest(self, **kwargs) -> Digest:
         digest = Digest(**kwargs)
         self.session.add(digest)
@@ -220,6 +230,9 @@ class Repository:
         was picked up by a late run still gets its turn. `max_age_days` is the
         limit on the story's own age.
 
+        Leaves out stories scored below MIN_SCORE. Unranked ones stay in, so a
+        failed ranking doesn't empty the email.
+
         Excludes near-duplicates (dup_of_id IS NOT NULL) — those are handled
         by ProcessDedup and surfaced under their canonical on the website.
         """
@@ -229,6 +242,7 @@ class Repository:
             .where(Digest.sent_at.is_(None))
             .where(Digest.dup_of_id.is_(None))
             .where(func.trim(Digest.summary) != "")
+            .where(or_(Digest.score.is_(None), Digest.score >= MIN_SCORE))
             .where(Digest.created_at >= now - timedelta(hours=hours))
             .where(
                 (Digest.published_at.is_(None))

@@ -96,6 +96,8 @@ _SOURCE_LABEL = {
     "huggingface": "Hugging Face",
     "importai": "Import AI",
     "latentspace": "Latent Space",
+    "hackernews": "Hacker News",
+    "github": "GitHub Trending",
 }
 
 
