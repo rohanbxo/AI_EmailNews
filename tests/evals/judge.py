@@ -10,30 +10,38 @@ Plus two deterministic checks that don't need an LLM:
   - required_facts: fraction of expected key terms present (case-insensitive substring).
   - forbidden_terms: any forbidden term appearing costs the case.
 
-The judge itself uses the same LLM the app uses (Groq via BaseAgent). Judge
-biases (see Zheng et al. 2023, "Judging LLM-as-a-Judge"):
-  - position bias: N/A here (single-candidate).
-  - verbosity bias: mitigated by the concision axis.
-  - self-preference: mitigated by scoring against explicit source facts.
+The judge is a different model from the ones being tested (JUDGE_MODEL), because
+models tend to favour their own writing (see Zheng et al. 2023, "Judging
+LLM-as-a-Judge"). It is pinned: if it is retired, the evals stop instead of
+quietly falling back to a model that is under test.
 """
 from __future__ import annotations
 
-import json
 import logging
+import os
+import re
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Dict, List
+from typing import Any, Dict, List, Optional
 
-from app.agent.base import BaseAgent
+from app.agent.base import BaseAgent, _parse_json_object
 
 
 log = logging.getLogger(__name__)
+
+# Not one of the models we would send emails with.
+JUDGE_MODEL = os.getenv("EVAL_JUDGE_MODEL") or "qwen/qwen3.8-27b"
+
+AXES = ("faithfulness", "informativeness", "concision", "no_hype")
 
 
 _JUDGE_PROMPT = """You are grading a news-digest summary.
 
 SOURCE ARTICLE:
 ---
+Published by: {source}
+Title: {title}
+
 {body}
 ---
 
@@ -46,8 +54,8 @@ Score the CANDIDATE SUMMARY on each axis (integer 1-5, 5 is best).
 Then give one short sentence of reasoning per axis.
 
 Axes:
-- faithfulness: every claim in the summary is supported by the source. Hallucinations = 1.
-- informativeness: preserves the specific numbers, names, benchmarks, and mechanisms from the source. Vague summary = 1.
+- faithfulness: every claim in the summary is supported by the source, including its title and publisher. Hallucinations = 1.
+- informativeness: preserves the most important numbers, names, benchmarks, and mechanisms from the source. Vague summary = 1. If the source itself has little information, a summary that says so is a 5.
 - concision: 3-5 sentences, no padding or filler. Padding = 1.
 - no_hype: avoids marketing language ("revolutionary", "unprecedented", "game-changing"). Any such term = 1.
 
@@ -89,41 +97,40 @@ class SummaryJudge(BaseAgent):
     )
     temperature = 0.0
 
-    def judge(self, *, case: dict, summary: str) -> CaseScore:
-        # deterministic checks first
-        req = _check_required(summary, case.get("required_facts", []))
-        forb = _check_forbidden(summary, case.get("forbidden_terms", []))
+    def __init__(self, client: Any = None, *, model: Optional[str] = None):
+        super().__init__(client, model=model or JUDGE_MODEL)
 
-        # LLM check
-        data = self.complete_json(
-            _JUDGE_PROMPT.format(body=case["body"], summary=summary)
+    def judge(self, *, case: dict, summary: str) -> CaseScore:
+        prompt = _JUDGE_PROMPT.format(
+            source=case["source"], title=case["title"], body=case["body"], summary=summary
         )
-        try:
-            return CaseScore(
-                case_id=case["id"],
-                faithfulness=_clamp(int(data["faithfulness"])),
-                informativeness=_clamp(int(data["informativeness"])),
-                concision=_clamp(int(data["concision"])),
-                no_hype=_clamp(int(data["no_hype"])),
-                required_facts_hit=req,
-                forbidden_terms_hit=forb,
-                notes=data.get("notes", {}) if isinstance(data.get("notes"), dict) else {},
-                summary_text=summary,
-            )
-        except (KeyError, TypeError, ValueError) as e:
-            log.warning("Judge returned malformed response for %s: %s", case["id"], e)
-            # score 1s on axes if the judge couldn't parse — flag for manual review
-            return CaseScore(
-                case_id=case["id"],
-                faithfulness=1,
-                informativeness=1,
-                concision=1,
-                no_hype=1,
-                required_facts_hit=req,
-                forbidden_terms_hit=forb,
-                notes={"error": f"judge parse failure: {e}"},
-                summary_text=summary,
-            )
+        data = self._chat(
+            [
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": prompt},
+            ],
+            response_format={"type": "json_object"},
+            parse=_parse_scores,
+        )
+        notes = data.get("notes")
+        return CaseScore(
+            case_id=case["id"],
+            **{axis: data[axis] for axis in AXES},
+            required_facts_hit=_check_required(summary, case.get("required_facts", [])),
+            forbidden_terms_hit=_check_forbidden(summary, case.get("forbidden_terms", [])),
+            notes=notes if isinstance(notes, dict) else {},
+            summary_text=summary,
+        )
+
+
+def _parse_scores(text: str) -> dict:
+    """A reply without four whole scores from 1 to 5 is a ValueError, so it is retried."""
+    data = _parse_json_object(text)
+    for axis in AXES:
+        value = data.get(axis)
+        if type(value) is not int or not 1 <= value <= 5:
+            raise ValueError(f"Judge gave no valid score for {axis}: {value!r}")
+    return data
 
 
 # Models like to write "SWE‑bench" and "82.1 %" with special hyphens and spaces.
@@ -134,10 +141,6 @@ def _normalize(text: str) -> str:
     """Lower-case, with plain hyphens and single plain spaces."""
     text = unicodedata.normalize("NFKC", text.translate(_HYPHENS))
     return " ".join(text.lower().split())
-
-
-def _clamp(x: int) -> int:
-    return max(1, min(5, x))
 
 
 def _check_required(summary: str, expected: List[str]) -> float:
@@ -155,4 +158,5 @@ def _check_required(summary: str, expected: List[str]) -> float:
 
 def _check_forbidden(summary: str, forbidden: List[str]) -> List[str]:
     s = _normalize(summary)
-    return [f for f in forbidden if _normalize(f) in s]
+    # Whole words only: "um" is not in "document".
+    return [f for f in forbidden if re.search(rf"(?<!\w){re.escape(_normalize(f))}(?!\w)", s)]

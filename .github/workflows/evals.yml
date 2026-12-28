@@ -7,7 +7,12 @@ on:
       - "app/services/process_digest.py"
       - "tests/evals/**"
       - ".github/workflows/evals.yml"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      compare_with:
+        description: "Compare the current model with this one, e.g. openai/gpt-oss-120b (empty: just score the current model)"
+        required: false
+        default: ""
 
 concurrency:
   # One run per branch — later commits cancel earlier ones.
@@ -17,7 +22,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40  # calls are spaced out to respect Groq's limits
 
     permissions:
       contents: read
@@ -41,27 +46,36 @@ jobs:
         run: uv sync --frozen
 
       # Otherwise a crash would post the committed report as if it were new.
-      - name: Remove the committed report
-        run: rm -f tests/evals/latest.json
+      - name: Remove the committed reports
+        run: rm -f tests/evals/latest.json tests/evals/comparison.json
 
       - name: Run evals
         env:
+          COMPARE_WITH: ${{ inputs.compare_with }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           LLM_MODEL: ${{ vars.LLM_MODEL || 'openai/gpt-oss-20b' }}
           LLM_MODEL_FALLBACKS: ${{ vars.LLM_MODEL_FALLBACKS || '' }}
+          EVAL_JUDGE_MODEL: ${{ vars.EVAL_JUDGE_MODEL || '' }}
           EVAL_PASS_THRESHOLD: ${{ vars.EVAL_PASS_THRESHOLD || '55' }}
           # Evals don't touch the DB, but connection.py loads dotenv and reads
           # DATABASE_URL at import — supply a dummy so it doesn't crash.
           DATABASE_URL: "postgresql://user:pass@localhost:5432/x"
           ENVIRONMENT: "LOCAL"
-        run: uv run python -m tests.evals.run_evals --check
+        run: |
+          if [ -n "$COMPARE_WITH" ]; then
+            uv run python -m tests.evals.compare "$LLM_MODEL" "$COMPARE_WITH"
+          else
+            uv run python -m tests.evals.run_evals --check
+          fi
 
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: eval-report
-          path: tests/evals/latest.json
+          path: |
+            tests/evals/latest.json
+            tests/evals/comparison.json
 
       - name: Comment eval summary on PR
         if: github.event_name == 'pull_request' && always()
@@ -80,7 +94,7 @@ jobs:
               body = [
                 `### 📊 Summary quality evals`,
                 ``,
-                `**Composite:** ${r.avg_total.toFixed(1)}/100 · **model:** \`${r.model}\` · **cases:** ${r.n_cases}`,
+                `**Composite:** ${r.avg_total.toFixed(1)}/100 · **model:** \`${r.model}\` · **judge:** \`${r.judge}\` · **cases:** ${r.n_cases}`,
                 ``,
                 `${axis}`,
                 ``,
