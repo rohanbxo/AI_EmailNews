@@ -56,8 +56,23 @@ class CuratorAgent(BaseAgent):
         result: List[ScoredItem] = []
         for i in range(0, len(items), self.batch_size):
             result.extend(
-                self._rank_batch(profile_prompt, items[i : i + self.batch_size], sent)
+                self._rank_with_retry(profile_prompt, items[i : i + self.batch_size], sent)
             )
+        return result
+
+    def _rank_with_retry(
+        self, profile_prompt: str, items: List[dict], sent: Sequence[dict]
+    ) -> List[ScoredItem]:
+        """Smaller models leave items out of a long list, so ask once more for those."""
+        result = self._rank_batch(profile_prompt, items, sent)
+        judged = {s.id for s in result}
+        missing = [it for it in items if it["id"] not in judged]
+        if missing:
+            log.info("Asking again about %d of %d items", len(missing), len(items))
+            try:
+                result += self._rank_batch(profile_prompt, missing, sent)
+            except Exception:  # noqa: BLE001
+                log.exception("Could not ask again; leaving %d items unranked", len(missing))
         return result
 
     def _rank_batch(
@@ -74,7 +89,8 @@ class CuratorAgent(BaseAgent):
         prompt = (
             f"Reader profile:\n{profile_prompt}\n\n"
             "Stories already sent:\n" + ("\n".join(sent_lines) or "(none)") + "\n\n"
-            "Items:\n" + "\n".join(lines)
+            f"Items ({len(items)} in total, and each needs an entry, also the irrelevant ones):\n"
+            + "\n".join(lines)
         )
         data = self.complete_json(prompt)
         replies = data.get("items")

@@ -137,7 +137,22 @@ def test_curator_retries_non_json():
     "scores", [None, "high", {"1": 5}, ["x", None, {"id": 1}, {"id": 999, "score": 5}]]
 )
 def test_curator_ignores_wrong_shapes_and_unknown_ids(scores):
-    assert rank(json.dumps({"items": scores})) == {}
+    reply = json.dumps({"items": scores})
+    assert rank(reply, reply) == {}
+
+
+def test_curator_asks_again_for_items_the_model_left_out():
+    items = [{**ITEMS[0], "id": i} for i in range(3)]
+    replies = [json.dumps({"items": [{"id": i, "score": 50 + i}]}) for i in (1, 2)]
+    # Asked once more, not until everything has a score.
+    assert rank(*replies, items=items) == {1: 51, 2: 52}
+
+
+def test_failing_to_ask_again_keeps_the_first_scores():
+    items = [{**ITEMS[0], "id": i} for i in range(2)]
+    limit = api_error(RateLimitError, 429, "rate_limit_exceeded")
+    replies = [json.dumps({"items": [{"id": 0, "score": 60}]})] + [limit] * 5
+    assert rank(*replies, items=items) == {0: 60}
 
 
 def test_curator_splits_long_lists():
