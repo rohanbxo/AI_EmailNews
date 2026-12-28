@@ -1,5 +1,7 @@
 from .anthropic import AnthropicScraper
 from .base import Article, BaseScraper
+from .github_trending import GitHubTrendingScraper
+from .hackernews import HackerNewsScraper
 from .huggingface import HuggingFaceScraper
 from .importai import ImportAIScraper
 from .latentspace import LatentSpaceScraper
@@ -11,6 +13,8 @@ __all__ = [
     "BaseScraper",
     "AnthropicScraper",
     "OpenAIScraper",
+    "GitHubTrendingScraper",
+    "HackerNewsScraper",
     "HuggingFaceScraper",
     "ImportAIScraper",
     "LatentSpaceScraper",

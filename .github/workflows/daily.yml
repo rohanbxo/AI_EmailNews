@@ -50,4 +50,6 @@ jobs:
           LLM_MODEL_FALLBACKS: ${{ vars.LLM_MODEL_FALLBACKS || '' }}
           DIGEST_LOOKBACK_HOURS: ${{ vars.DIGEST_LOOKBACK_HOURS || '72' }}
           EMAIL_TOP_N: ${{ vars.EMAIL_TOP_N || '10' }}
+          MIN_SCORE: ${{ vars.MIN_SCORE || '50' }}
+          MAX_PER_SOURCE: ${{ vars.MAX_PER_SOURCE || '3' }}
         run: uv run python main.py

@@ -18,8 +18,11 @@ class CuratorAgent(BaseAgent):
     system_prompt = (
         "You rank AI/ML news items by relevance to a specific reader's "
         "profile. Output strict JSON: {\"scores\": [{\"id\": <int>, "
-        "\"score\": <0-100 int>}]}. Higher = more relevant. Be discerning: "
-        "use the full 0-100 range, do not cluster scores."
+        "\"score\": <0-100 int>}]}. Higher = more relevant. "
+        "Score each item on its own, not against the others: 80-100 = substantial news "
+        "right in the reader's interests; 50-79 = useful and related; 20-49 = only loosely "
+        "related or thin; 0-19 = off topic, promotion or hype without substance. "
+        "The text is an excerpt and may start with page clutter; judge the story itself."
     )
     temperature = 0.0
     batch_size = 20  # keeps one prompt inside the free tier's tokens per minute

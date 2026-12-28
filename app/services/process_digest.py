@@ -1,13 +1,18 @@
-"""Generate Digest rows for content that has been processed but not yet summarized."""
+"""Rank content that has no digest yet, and summarize the best of it."""
 from __future__ import annotations
 
 import logging
+from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
-from ..agent import DigestAgent, NotEnoughContent
+from ..agent import CuratorAgent, DigestAgent, NotEnoughContent
+from ..config import EMAIL_TOP_N, MAX_PER_SOURCE, MIN_SCORE
 from ..content import has_enough_text, real_text
 from ..database import Repository
+from ..profiles import USER_PROFILE
+from ..selection import limit_per_source
 from .base import ProcessService
 
 
@@ -18,7 +23,23 @@ _BLOG_SOURCE_LABELS = {
     "huggingface": "Hugging Face blog",
     "importai": "Import AI newsletter",
     "latentspace": "Latent Space",
+    "hackernews": "Web page shared on Hacker News",
+    "github": "README of a trending GitHub repository",
 }
+# These link to any page at all, so check that there is something to read.
+_COMMUNITY_SOURCES = ("hackernews", "github")
+# Summarized beyond EMAIL_TOP_N, to make up for near-duplicates.
+SPARE = 5
+
+
+@dataclass
+class Job:
+    body: str
+    label: str  # tells the LLM what it is reading
+    fields: dict  # digest columns
+    model: type
+    row_id: int
+    score: Optional[int]
 
 
 class ProcessDigest(ProcessService):
@@ -38,48 +59,96 @@ class ProcessDigest(ProcessService):
     def _run(self, repo: Repository) -> int:
         self.failed = 0
         self.skipped_videos = []
+        jobs = self._pending(repo)
+        self._rank(repo, jobs)
         n = 0
-        for body, source, fields in self._pending(repo):
+        for job in self._select(repo, jobs):
+            fields = job.fields
             try:
-                result = self.agent.summarize(title=fields["title"], body=body, source=source)
-                repo.create_digest(summary=result.summary, **fields)
+                result = self.agent.summarize(
+                    title=fields["title"], body=job.body, source=job.label
+                )
+                repo.create_digest(summary=result.summary, score=job.score, **fields)
                 repo.session.commit()
                 n += 1
             except NotEnoughContent:
                 log.info("Nothing to summarize in %s (%s)", fields["url"], fields["title"][:60])
+                # Or it would take a place from another story every day.
+                repo.set_item_score(job.model, job.row_id, 0)
+                repo.session.commit()
             except Exception:  # noqa: BLE001
                 repo.session.rollback()
                 self.failed += 1
                 log.exception("Could not summarize %s", fields["url"])
         return n
 
-    def _pending(self, repo: Repository) -> List[Tuple[str, str, dict]]:
-        """(body, source label, digest columns) for everything without a digest.
+    def _rank(self, repo: Repository, jobs: List[Job]) -> None:
+        """Score new items from their opening text: 20 per LLM request, where
+        summarizing takes one request each."""
+        new = [job for job in jobs if job.score is None]
+        if not new:
+            return
+        items = [
+            {
+                "id": i,
+                "source_type": job.fields["source_type"],
+                "title": job.fields["title"],
+                "summary": " ".join(job.body[:4000].split()),
+            }
+            for i, job in enumerate(new)
+        ]
+        try:
+            scores = CuratorAgent().rank(profile_prompt=USER_PROFILE.as_prompt(), items=items)
+        except Exception:  # noqa: BLE001
+            log.exception("Could not rank new items; summarizing the newest instead")
+            return
+        for s in scores:
+            new[s.id].score = s.score
+            repo.set_item_score(new[s.id].model, new[s.id].row_id, s.score)
+        repo.session.commit()
+
+    def _select(self, repo: Repository, jobs: List[Job]) -> List[Job]:
+        """The best items that can still get into the next email. The others keep
+        their score and compete again tomorrow, until they are too old."""
+        good = [job for job in jobs if job.score is None or job.score >= MIN_SCORE]
+        good.sort(key=lambda job: -1 if job.score is None else job.score, reverse=True)
+        waiting = Counter(d.source_type for d in repo.unsent_digests())
+        chosen = limit_per_source(
+            good, lambda job: job.fields["source_type"], MAX_PER_SOURCE, waiting
+        )[: EMAIL_TOP_N + SPARE]
+        log.info(
+            "%d new items: %d scored below %d, %d chosen to summarize",
+            len(jobs),
+            len(jobs) - len(good),
+            MIN_SCORE,
+            len(chosen),
+        )
+        return chosen
+
+    def _pending(self, repo: Repository) -> List[Job]:
+        """Everything without a digest that has some text.
 
         Read up front as plain values, so a rollback can't expire them.
         """
-        jobs: List[Tuple[str, str, dict]] = []
+        jobs: List[Job] = []
 
         def add(row, body: str, label: str, source_type: str, fk: str) -> None:
-            jobs.append(
-                (
-                    body,
-                    label,
-                    {
-                        "source_type": source_type,
-                        "title": row.title,
-                        "url": row.url,
-                        "published_at": row.published_at,
-                        fk: row.id,
-                    },
-                )
-            )
+            fields = {
+                "source_type": source_type,
+                "title": row.title,
+                "url": row.url,
+                "published_at": row.published_at,
+                fk: row.id,
+            }
+            jobs.append(Job(body, label, fields, type(row), row.id, row.score))
 
         for art in repo.anthropic_needing_digest():
             add(art, art.markdown or "", "Anthropic blog", "anthropic", "anthropic_article_id")
         for art in repo.openai_needing_digest():
             add(art, art.markdown or "", "OpenAI blog", "openai", "openai_article_id")
         for art in repo.blog_needing_digest():
+            if art.source in _COMMUNITY_SOURCES and not has_enough_text(art.markdown or ""):
+                continue
             label = _BLOG_SOURCE_LABELS.get(art.source, art.source)
             add(art, art.markdown or "", label, art.source, "blog_article_id")
 

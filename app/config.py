@@ -33,6 +33,10 @@ DIGEST_LOOKBACK_HOURS = int(os.getenv("DIGEST_LOOKBACK_HOURS") or "72")
 # scraped (a backlog or a feed that republishes old posts).
 EMAIL_MAX_AGE_DAYS = int(os.getenv("EMAIL_MAX_AGE_DAYS") or "7")
 EMAIL_TOP_N = int(os.getenv("EMAIL_TOP_N", "10"))
+# Stories scored below this (0-100, see CuratorAgent) are never summarized or sent.
+MIN_SCORE = int(os.getenv("MIN_SCORE") or "50")
+# At most this many stories from one source in an email.
+MAX_PER_SOURCE = int(os.getenv("MAX_PER_SOURCE") or "3")
 
 # Primary model.  Groq deprecates models every few months — if a run fails
 # with 404 model_not_found, the agent falls through LLM_MODEL_FALLBACKS

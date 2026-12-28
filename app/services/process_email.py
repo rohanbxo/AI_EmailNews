@@ -8,10 +8,11 @@ from typing import Sequence
 
 from ..agent import EmailAgent
 from ..agent.email_agent import EmailContent
-from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_TOP_N
+from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_TOP_N, MAX_PER_SOURCE
 from ..database import Repository, get_session
 from ..links import safe_url
 from ..profiles import USER_PROFILE
+from ..selection import limit_per_source
 from .email import send_email
 
 
@@ -25,6 +26,8 @@ _SOURCE_LABEL = {
     "huggingface": "Hugging Face",
     "importai": "Import AI",
     "latentspace": "Latent Space",
+    "hackernews": "Hacker News",
+    "github": "GitHub Trending",
 }
 
 
@@ -141,7 +144,7 @@ def run(
                 )
             return 0
 
-        top = digests[:EMAIL_TOP_N]
+        top = limit_per_source(digests, lambda d: d.source_type, MAX_PER_SOURCE)[:EMAIL_TOP_N]
         items = [
             {
                 "id": d.id,

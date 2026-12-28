@@ -110,6 +110,9 @@ class BaseScraper:
                 headers={"User-Agent": self.user_agent},
             )
             r.raise_for_status()
+            if "html" not in r.headers.get("Content-Type", "html"):  # a PDF, say
+                log.warning("Not a web page: %s", url)
+                return None
             return r.text
         except Exception as e:  # noqa: BLE001
             log.warning("Failed to fetch %s: %s", url, e)
