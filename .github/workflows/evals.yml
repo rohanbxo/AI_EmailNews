@@ -54,7 +54,7 @@ jobs:
           # DATABASE_URL at import — supply a dummy so it doesn't crash.
           DATABASE_URL: "postgresql://user:pass@localhost:5432/x"
           ENVIRONMENT: "LOCAL"
-        run: uv run python -m tests.evals.run_evals --check
+        run: uv run python -m tests.evals.live_check
 
       - name: Upload report
         if: always()
@@ -64,7 +64,7 @@ jobs:
           path: tests/evals/latest.json
 
       - name: Comment eval summary on PR
-        if: github.event_name == 'pull_request' && always()
+        if: false
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7
         with:
           script: |
