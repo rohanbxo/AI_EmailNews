@@ -18,13 +18,20 @@ YOUTUBE_CHANNELS: List[YouTubeChannel] = [
     YouTubeChannel("UCXZCJLdBC09xxGZ6gcdrc6A", "OpenAI"),
     YouTubeChannel("UCrDwWp7EBBv4NwvScIpBDOA", "Anthropic"),
     YouTubeChannel("UCbfYPyITQ-7l4upoX8nvctg", "Two Minute Papers"),
-    YouTubeChannel("UCv83tO5cePwHMt1952IVVHw", "AI Explained"),
-    YouTubeChannel("UCcAlTqd9zID6aLX3i_jjE2g", "Matthew Berman"),
+    YouTubeChannel("UCNJ1Ymd5yFuUPtn21xtRbbw", "AI Explained"),
+    YouTubeChannel("UCawZsQWqfGSbCI5yjkdVkTA", "Matthew Berman"),
 ]
 
 
 # Tunables (env-overridable)
-DIGEST_LOOKBACK_HOURS = int(os.getenv("DIGEST_LOOKBACK_HOURS", "24"))
+#
+# How far back to scrape, and how long a new digest stays eligible for email.
+# Wider than a day because GitHub often starts the daily run hours late and a
+# run can fail; already-stored URLs are skipped, so the overlap costs nothing.
+DIGEST_LOOKBACK_HOURS = int(os.getenv("DIGEST_LOOKBACK_HOURS") or "72")
+# Never email a story published longer ago than this, however recently it was
+# scraped (a backlog or a feed that republishes old posts).
+EMAIL_MAX_AGE_DAYS = int(os.getenv("EMAIL_MAX_AGE_DAYS") or "7")
 EMAIL_TOP_N = int(os.getenv("EMAIL_TOP_N", "10"))
 
 # Primary model.  Groq deprecates models every few months — if a run fails

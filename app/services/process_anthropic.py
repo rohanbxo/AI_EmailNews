@@ -18,6 +18,15 @@ from .base import ProcessService
 log = logging.getLogger(__name__)
 
 
+def _to_markdown(art) -> Optional[str]:
+    """Article body, or the feed's summary if the page can't be converted."""
+    try:
+        return html_to_markdown(art.raw_html) or art.summary
+    except Exception:  # noqa: BLE001
+        log.exception("Could not convert %s", art.url)
+        return art.summary
+
+
 def html_to_markdown(html: Optional[str]) -> Optional[str]:
     if not html:
         return None
@@ -43,17 +52,17 @@ class ProcessAnthropic(ProcessService):
     def _run(self, repo: Repository) -> int:
         n = 0
         for art in repo.anthropic_needing_markdown():
-            md = html_to_markdown(art.raw_html) or art.summary
+            md = _to_markdown(art)
             if md:
                 art.markdown = md
                 n += 1
         for art in repo.openai_needing_markdown():
-            md = html_to_markdown(art.raw_html) or art.summary
+            md = _to_markdown(art)
             if md:
                 art.markdown = md
                 n += 1
         for art in repo.blog_needing_markdown():
-            md = html_to_markdown(art.raw_html) or art.summary
+            md = _to_markdown(art)
             if md:
                 art.markdown = md
                 n += 1

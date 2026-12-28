@@ -35,6 +35,8 @@ jobs:
       - name: Run daily pipeline
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           MY_EMAIL: ${{ secrets.MY_EMAIL }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -42,6 +44,6 @@ jobs:
           WEBSHARE_PASSWORD: ${{ secrets.WEBSHARE_PASSWORD }}
           LLM_MODEL: ${{ vars.LLM_MODEL || 'openai/gpt-oss-20b' }}
           LLM_MODEL_FALLBACKS: ${{ vars.LLM_MODEL_FALLBACKS || '' }}
-          DIGEST_LOOKBACK_HOURS: ${{ vars.DIGEST_LOOKBACK_HOURS || '24' }}
+          DIGEST_LOOKBACK_HOURS: ${{ vars.DIGEST_LOOKBACK_HOURS || '72' }}
           EMAIL_TOP_N: ${{ vars.EMAIL_TOP_N || '10' }}
         run: uv run python main.py

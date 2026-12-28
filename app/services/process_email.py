@@ -4,8 +4,10 @@ from __future__ import annotations
 import logging
 import os
 from html import escape
+from typing import Sequence
 
 from ..agent import EmailAgent
+from ..agent.email_agent import EmailContent
 from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_TOP_N
 from ..database import Repository, get_session
 from ..profiles import USER_PROFILE
@@ -25,7 +27,10 @@ _SOURCE_LABEL = {
 }
 
 
-def _render_html(intro: str, items) -> str:
+_FAILED_NOTE = "Not checked today because of an error: "
+
+
+def _render_html(intro: str, items, failed_sources: Sequence[str] = ()) -> str:
     cards = []
     for it in items:
         cards.append(
@@ -47,6 +52,12 @@ def _render_html(intro: str, items) -> str:
             """
         )
     body = "\n".join(cards)
+    note = ""
+    if failed_sources:
+        note = (
+            '<p style="color:#9ca3af;font-size:12px;">'
+            f"{escape(_FAILED_NOTE + ', '.join(failed_sources))}</p>"
+        )
     return f"""<!doctype html>
 <html><body style="margin:0;padding:24px;background:#f9fafb;
                    font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
@@ -55,6 +66,7 @@ def _render_html(intro: str, items) -> str:
     <h1 style="font-size:22px;margin:0 0 8px;">Your AI news digest</h1>
     <p style="color:#374151;font-size:15px;line-height:1.55;margin:0 0 22px;">{escape(intro)}</p>
     {body}
+    {note}
     <p style="color:#9ca3af;font-size:12px;margin-top:24px;">
       Curated for {escape(USER_PROFILE.name)} — based on your interests profile.
     </p>
@@ -62,18 +74,23 @@ def _render_html(intro: str, items) -> str:
 </body></html>"""
 
 
-def _render_text(intro: str, items) -> str:
+def _render_text(intro: str, items, failed_sources: Sequence[str] = ()) -> str:
     lines = [intro, ""]
     for it in items:
         lines.append(f"[{_SOURCE_LABEL.get(it['source_type'], it['source_type'])}] {it['title']}")
         lines.append(it["url"])
         lines.append(it["summary"])
         lines.append("")
+    if failed_sources:
+        lines.append(_FAILED_NOTE + ", ".join(failed_sources))
     return "\n".join(lines)
 
 
-def run() -> int:
-    """Build and send today's digest email. Returns number of items sent."""
+def run(failed_sources: Sequence[str] = ()) -> int:
+    """Build and send today's digest email. Returns number of items sent.
+
+    `failed_sources` are named at the bottom, so a dead feed gets noticed.
+    """
     to = os.getenv("MY_EMAIL")
     if not to:
         raise RuntimeError("MY_EMAIL must be set")
@@ -97,11 +114,16 @@ def run() -> int:
             for d in top
         ]
 
-        agent = EmailAgent()
-        content = agent.compose(profile_prompt=USER_PROFILE.as_prompt(), items=items)
+        try:
+            content = EmailAgent().compose(
+                profile_prompt=USER_PROFILE.as_prompt(), items=items
+            )
+        except Exception:  # noqa: BLE001
+            log.exception("Could not write the intro; sending with a plain subject")
+            content = EmailContent()
 
-        html = _render_html(content.intro, items)
-        text = _render_text(content.intro, items)
+        html = _render_html(content.intro, items, failed_sources)
+        text = _render_text(content.intro, items, failed_sources)
         send_email(to=to, subject=content.subject, html=html, text=text)
 
         repo.mark_digests_sent([d.id for d in top])

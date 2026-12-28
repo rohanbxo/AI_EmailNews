@@ -1,0 +1,122 @@
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from openai import BadRequestError, NotFoundError
+
+from app.agent.base import ModelsExhausted
+from app.agent.curator_agent import CuratorAgent
+from app.agent.digest_agent import DigestAgent
+from app.agent.email_agent import DEFAULT_SUBJECT, EmailAgent
+from app.config import LLM_MODEL, LLM_MODEL_FALLBACKS
+
+
+class FakeClient:
+    """Plays back replies; an exception in the list is raised."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.models = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, *, model, **_):
+        self.models.append(model)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=reply))]
+        )
+
+
+def api_error(cls, status, code):
+    response = httpx.Response(status, request=httpx.Request("POST", "https://llm.test"))
+    return cls("error", response=response, body={"code": code})
+
+
+def summarize(client):
+    return DigestAgent(client).summarize(title="t", body="b", source="s").summary
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        api_error(NotFoundError, 404, "model_not_found"),
+        api_error(BadRequestError, 400, "model_decommissioned"),
+    ],
+)
+def test_retired_model_falls_back(error):
+    client = FakeClient(error, "summary")
+    assert summarize(client) == "summary"
+    assert client.models == [LLM_MODEL, LLM_MODEL_FALLBACKS[1]]
+
+
+def test_working_model_is_remembered_then_replaced_if_it_retires():
+    gone = api_error(BadRequestError, 400, "model_decommissioned")
+    client = FakeClient(gone, "one", "two", gone, gone, "three")
+    assert [summarize(client) for _ in range(3)] == ["one", "two", "three"]
+    second, third = LLM_MODEL_FALLBACKS[1], LLM_MODEL_FALLBACKS[2]
+    assert client.models == [LLM_MODEL, second, second, second, LLM_MODEL, third]
+
+
+def test_all_models_retired_is_not_retried():
+    gone = api_error(NotFoundError, 404, "model_not_found")
+    client = FakeClient(*[gone] * 9)
+    with pytest.raises(ModelsExhausted):
+        summarize(client)
+    assert len(client.models) == len(set(client.models))
+
+
+def test_other_bad_requests_do_not_switch_model():
+    bad = api_error(BadRequestError, 400, "json_validate_failed")
+    client = FakeClient(bad, "ok")
+    assert summarize(client) == "ok"
+    assert client.models == [LLM_MODEL, LLM_MODEL]
+
+
+def test_blank_reply_is_retried_then_rejected():
+    assert summarize(FakeClient("  ", None, "summary")) == "summary"
+    with pytest.raises(ValueError):
+        summarize(FakeClient("", "", ""))
+
+
+ITEMS = [{"id": 1, "source_type": "openai", "title": "t", "summary": "s"}]
+
+
+def rank(*replies, items=ITEMS):
+    scored = CuratorAgent(FakeClient(*replies)).rank(profile_prompt="p", items=items)
+    return {s.id: s.score for s in scored}
+
+
+def test_curator_retries_non_json():
+    assert rank("sorry", "[1]", '{"scores": [{"id": 1, "score": 150}]}') == {1: 100}
+
+
+@pytest.mark.parametrize(
+    "scores", [None, "high", {"1": 5}, ["x", None, {"id": 1}, {"id": 999, "score": 5}]]
+)
+def test_curator_ignores_wrong_shapes_and_unknown_ids(scores):
+    assert rank(json.dumps({"scores": scores})) == {}
+
+
+def test_curator_splits_long_lists():
+    items = [{**ITEMS[0], "id": i} for i in range(25)]
+    replies = [
+        json.dumps({"scores": [{"id": i, "score": i} for i in ids]})
+        for ids in (range(20), range(20, 25))
+    ]
+    assert len(rank(*replies, items=items)) == 25
+
+
+@pytest.mark.parametrize(
+    "reply, subject, intro",
+    [
+        ({"subject": "Big\nnews\r\n today", "intro": "Hi"}, "Big news today", "Hi"),
+        ({"subject": None, "intro": ["x"]}, DEFAULT_SUBJECT, ""),
+        ({}, DEFAULT_SUBJECT, ""),
+    ],
+)
+def test_email_subject_is_always_one_usable_line(reply, subject, intro):
+    content = EmailAgent(FakeClient(json.dumps(reply))).compose(profile_prompt="p", items=ITEMS)
+    assert (content.subject, content.intro) == (subject, intro)

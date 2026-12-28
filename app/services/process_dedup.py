@@ -3,10 +3,10 @@
 Runs after `ProcessDigest` and before `ProcessCurator`. Steps:
 
   1. Embed any digest whose `embedding` column is NULL (batch).
-  2. For each newly-created digest (no `dup_of_id`, no `sent_at`), compare
-     its embedding against every non-duplicate digest from the last N days.
-  3. If cosine similarity >= DEDUP_THRESHOLD, mark the new digest as a
-     duplicate of the earliest matching canonical one.
+  2. Go through the digests from the last N days, already-emailed ones first
+     and then oldest first, and compare each with the originals found so far.
+  3. If cosine similarity >= DEDUP_THRESHOLD, mark it as a duplicate of the
+     closest original. A digest that was emailed is always an original.
 
 Downstream `ProcessCurator` / `process_email` filter out `dup_of_id IS NOT
 NULL`, so duplicates never get ranked or emailed. The website surfaces them
@@ -89,7 +89,11 @@ class ProcessDedup(ProcessService):
                     select(Digest)
                     .where(Digest.embedding.is_not(None))
                     .where(Digest.created_at >= cutoff)
-                    .order_by(Digest.created_at.asc())  # earliest wins canonicality
+                    # Emailed first, then earliest. `id` settles ties, so a
+                    # re-run always picks the same original.
+                    .order_by(
+                        Digest.sent_at.is_(None), Digest.created_at.asc(), Digest.id.asc()
+                    )
                 )
             )
             if len(recent) < 2:
@@ -103,6 +107,14 @@ class ProcessDedup(ProcessService):
             marked = 0
 
             for d in recent:
+                if d.sent_at is not None:
+                    d.dup_of_id = None
+                    canonicals.append(d)
+                    continue
+                if d.dup_of_id is not None and d.dup_of_id not in vec_by_id:
+                    # Its original is older than the window. Clearing the mark
+                    # would email the same story again.
+                    continue
                 v = vec_by_id[d.id]
                 best_id = None
                 best_sim = 0.0
