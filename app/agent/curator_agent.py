@@ -47,8 +47,7 @@ class CuratorAgent(BaseAgent):
         "\"follows\": <str or null>}]}."
     )
     temperature = 0.0
-    # On long lists gpt-oss-20b left items out, or thought until it had no room to reply.
-    reasoning_effort = "low"
+    # On longer lists gpt-oss-20b left items out, or thought until it had no room to reply.
     batch_size = 10
 
     def rank(

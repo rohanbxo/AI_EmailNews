@@ -101,8 +101,6 @@ class BaseAgent:
 
     system_prompt: str = "You are a helpful assistant."
     temperature: float = 0.2
-    # Set where a long think costs more than it helps. Only gpt-oss models take it.
-    reasoning_effort: Optional[str] = None
 
     def __init__(self, client: Optional[OpenAI] = None, *, model: Optional[str] = None):
         self.pinned_model = model
@@ -148,8 +146,6 @@ class BaseAgent:
                 "messages": messages,
                 "temperature": self.temperature,
             }
-            if self.reasoning_effort and "gpt-oss" in model_name:
-                kwargs["reasoning_effort"] = self.reasoning_effort
             if response_format is not None:
                 kwargs["response_format"] = response_format
             try:
