@@ -2,8 +2,9 @@
 
 Usage:
     uv run python -m tests.evals.compare openai/gpt-oss-20b openai/gpt-oss-120b
+    uv run python -m tests.evals.compare old_report.json new_report.json
 
-The first model is the current one. The second is only called better when the
+The second form uses two saved run_evals reports and calls no model. The first model is the current one. The second is only called better when the
 95% interval of the difference between them is above zero, so a lucky run is
 not enough. Results go to `tests/evals/comparison.json`.
 """
@@ -61,13 +62,25 @@ def compare(current: str, candidate: str) -> dict:
         else:
             failed.append(case["id"])
 
-    reports = {m: _build_report(s, started, failed, model=m) for m, s in scores.items()}
-    differences = [b.total - a.total for a, b in zip(scores[current], scores[candidate])]
+    return compare_reports(
+        *(_build_report(s, started, failed, model=m) for m, s in scores.items())
+    )
+
+
+def compare_reports(current: dict, candidate: dict) -> dict:
+    """Pair two reports article by article."""
+    if current["judge"] != candidate["judge"]:
+        raise SystemExit("The reports have different judges, so their scores can't be compared.")
+    before = {c["case_id"]: c["total"] for c in current["cases"]}
+    after = {c["case_id"]: c["total"] for c in candidate["cases"]}
+    differences = [round(after[case] - before[case], 1) for case in before if case in after]
+    if not differences:
+        raise SystemExit("The reports have no scored article in common.")
     low, high = difference_interval(differences)
     return {
-        "current": current,
-        "candidate": candidate,
-        "judge": JUDGE_MODEL,
+        "current": current["model"],
+        "candidate": candidate["model"],
+        "judge": current["judge"],
         "n_cases": len(differences),
         "mean_difference": round(statistics.mean(differences), 1),
         "interval_95": [round(low, 1), round(high, 1)],
@@ -75,7 +88,7 @@ def compare(current: str, candidate: str) -> dict:
         "current_wins": sum(d < 0 for d in differences),
         "ties": sum(d == 0 for d in differences),
         "candidate_is_better": low > 0,
-        "reports": reports,
+        "reports": {r["model"]: r for r in (current, candidate)},
     }
 
 
@@ -86,7 +99,11 @@ def main() -> None:
     parser.add_argument("candidate")
     args = parser.parse_args()
 
-    result = compare(args.current, args.candidate)
+    names = (args.current, args.candidate)
+    if all(name.endswith(".json") for name in names):
+        result = compare_reports(*(json.loads(Path(n).read_text(encoding="utf-8")) for n in names))
+    else:
+        result = compare(*names)
     COMPARISON_PATH.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print("RESULT " + json.dumps(result))
     for model, report in result["reports"].items():

@@ -166,6 +166,7 @@ def main() -> int:
     report = run_evals()
     _write_report(report)
 
+    log.info("REPORT %s", json.dumps(report))  # so a CI log is enough to read it back
     if args.json:
         print(json.dumps(report, indent=2))
     else:
