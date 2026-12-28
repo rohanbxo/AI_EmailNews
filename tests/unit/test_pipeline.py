@@ -16,6 +16,7 @@ from app.database import migrate as migrations
 from app.database.models import BlogArticle, OpenAIArticle, YouTubeVideo
 from app.scrapers import Article
 from app.services import process_dedup, process_digest, process_email
+from app.services.process_anthropic import html_to_markdown
 from app.services.process_dedup import ProcessDedup
 from app.services.process_digest import ProcessDigest
 
@@ -607,3 +608,8 @@ def test_monitor_is_pinged_only_after_a_good_run(monkeypatch, outbox):
     with pytest.raises(RuntimeError):
         daily_runner.run_daily_pipeline()
     assert len(pings) == 1
+
+
+def test_article_text_leaves_out_images():
+    html = '<article><h1>Hi</h1><img alt="badge" src="x.svg"><p>Text</p></article>'
+    assert html_to_markdown(html) == "# Hi\n\nText"
