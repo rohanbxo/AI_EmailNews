@@ -116,6 +116,11 @@ def test_real_summaries_are_kept(reply):
     assert summarize(FakeClient(reply)) == reply
 
 
+def test_summary_is_plain_text():
+    reply = "Use the `deep-research` skill,\n**now** 7\u202fmonths [old](https://x.test/a)."
+    assert summarize(FakeClient(reply)) == "Use the deep-research skill, now 7 months old."
+
+
 ITEMS = [{"id": 1, "source_type": "openai", "title": "t", "summary": "s"}]
 
 

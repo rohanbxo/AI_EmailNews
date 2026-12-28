@@ -442,6 +442,16 @@ def test_email_still_goes_out_when_the_llm_and_dedup_fail(monkeypatch, outbox):
     assert digests()["story"].sent_at is not None
 
 
+def test_failed_feeds_are_grouped_by_source():
+    failures = [
+        "youtube: B: https://y.test/b: 503",
+        "youtube: A: https://y.test/a: 503",
+        "openai: https://o.test: 404",
+        "github: KeyError",
+    ]
+    assert daily_runner._failed_names(failures) == ["github", "openai", "youtube (B, A)"]
+
+
 def test_run_fails_when_no_item_could_be_summarized(monkeypatch, outbox):
     add_articles(1)
     monkeypatch.setattr(daily_runner, "run_all_scrapers", lambda: [])

@@ -28,22 +28,34 @@ class DigestResult:
 
 # What a reader wants to know depends on the kind of story (see CuratorAgent).
 _POINTS = {
-    "news": "what changed or was announced, who it affects, and why it matters",
-    "tool": "what it does, how it works, and when you would use it",
-    "research": "the problem, the approach, and the result or takeaway",
+    "news": "what changed, and why it matters",
+    "tool": "what it does, and when you would use it",
+    "research": "what was studied, and the main result or takeaway",
 }
+
+
+def _plain_text(text: str) -> str:
+    """The email and the site show summaries as they are, so drop markdown marks
+    and the special spaces and hyphens that some models like."""
+    text = re.sub(r"\[([^\]]+)\]\([^)\s]+\)", r"\1", text)
+    text = re.sub(r"`+|\*\*|^#+ ", "", text, flags=re.MULTILINE)
+    text = re.sub(r"[\u00a0\u2009\u202f]", " ", text)
+    return " ".join(text.replace("\u2011", "-").split())
 
 
 class DigestAgent(BaseAgent):
     system_prompt = (
-        "You summarize AI/ML news content for a technical reader. "
-        "Produce a tight 3-5 sentence summary with the points asked for, as far as "
-        "the content covers them, and any concrete numbers, model names, or "
-        "benchmarks. No marketing language. No bullet points. "
+        "You summarize AI/ML news for a technical reader who skims on a phone. "
+        "Write 2 or 3 short sentences, at most 60 words in total, in plain text. "
+        "Give the points asked for, as far as the content covers them. "
+        "Include at most two figures, only ones that carry the main point, and say "
+        "what they measure. Leave out setup details such as commands, settings, "
+        "ports and system requirements. Never mention what the content lacks. "
+        "No marketing language. No bullet points or markdown. "
         "Use only facts stated in the content. Never add names, numbers or claims "
-        "from memory, and never guess from the title. If the content is short, write "
-        "a shorter summary. If it has no facts to summarize, for example because it "
-        f"is only links or promotion, reply with exactly {_NO_CONTENT} and nothing else."
+        "from memory, and never guess from the title. If the content has no facts "
+        "to summarize, for example because it is only links or promotion, reply "
+        f"with exactly {_NO_CONTENT} and nothing else."
     )
     temperature = 0.2
 
@@ -60,4 +72,4 @@ class DigestAgent(BaseAgent):
         summary = self.complete(prompt)
         if _NO_CONTENT in summary or _REFUSAL.match(summary):
             raise NotEnoughContent(title)
-        return DigestResult(summary=summary)
+        return DigestResult(summary=_plain_text(summary))
