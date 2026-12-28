@@ -4,7 +4,7 @@ Run the daily digest entirely for free with:
 
 | Component | Provider | Cost |
 | --- | --- | --- |
-| LLM | Groq (`llama-3.3-70b-versatile`) | Free, 14,400 req/day, no billing |
+| LLM | Groq (`openai/gpt-oss-20b`) | Free tier, no billing |
 | Database | Neon (Postgres) | Free, 0.5 GB, doesn't expire |
 | Scheduler | GitHub Actions cron | Free, 2000 min/mo (public repo) |
 | Email | Gmail SMTP | Free |
@@ -17,9 +17,9 @@ Run the daily digest entirely for free with:
 2. Go to **API Keys** → **Create API Key**
 3. Copy the key (starts with `gsk_...`)
 
-No credit card. No billing setup. You're rate-limited (30 req/min, 14,400 req/day) — way more than this project needs.
+No credit card. No billing setup. The free tier is rate-limited per model; see your current limits at https://console.groq.com/settings/limits.
 
-If you prefer Gemini or OpenAI, the code falls back to either — just set `GEMINI_API_KEY` or `OPENAI_API_KEY` instead. Resolution order is Groq → Gemini → OpenAI.
+If you prefer Gemini or OpenAI, set `GEMINI_API_KEY` or `OPENAI_API_KEY` instead, and set `LLM_MODEL` to one of that provider's models (the default is a Groq model). The first key found is used, in the order Groq → Gemini → OpenAI.
 
 ## 2. Create a Neon Postgres database
 
@@ -68,7 +68,8 @@ Optionally also set repo **Variables** (same settings page, "Variables" tab) to 
 
 | Variable | Default |
 | --- | --- |
-| `LLM_MODEL` | `llama-3.3-70b-versatile` |
+| `LLM_MODEL` | `openai/gpt-oss-20b` |
+| `LLM_MODEL_FALLBACKS` | `openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b` |
 | `DIGEST_LOOKBACK_HOURS` | `24` |
 | `EMAIL_TOP_N` | `10` |
 
@@ -105,8 +106,8 @@ uv run python main.py
 ## Troubleshooting
 
 - **`No LLM key found`** — set `GROQ_API_KEY` (or `GEMINI_API_KEY` / `OPENAI_API_KEY`) in the env/secrets.
-- **`model_decommissioned` or `model_not_found` from Groq** — model names change. Check https://console.groq.com/docs/models and update `LLM_MODEL`. Current good defaults: `llama-3.3-70b-versatile`, `llama-3.1-8b-instant`.
-- **`rate_limit_exceeded` from Groq** — you've hit 30 req/min. The retry logic in `BaseAgent` handles short bursts; if it keeps happening, lower `EMAIL_TOP_N` or switch to `llama-3.1-8b-instant` (separate quota).
+- **`model_decommissioned` or `model_not_found` from Groq** — model names change. Check https://console.groq.com/docs/models and update `LLM_MODEL`. The pipeline tries each model in `LLM_MODEL_FALLBACKS` when one is missing, so this only fails once all of them are gone.
+- **`rate_limit_exceeded` from Groq** — you've hit the free-tier limit for that model. The retry logic in `BaseAgent` handles short bursts; if it keeps happening, lower `EMAIL_TOP_N` or switch `LLM_MODEL` to another model.
 - **No email arrives** — confirm `APP_PASSWORD` is a Gmail App Password, not your normal password, and that 2FA is on for the Google account.
 - **`SSL connection has been closed unexpectedly`** — make sure your Neon `DATABASE_URL` includes `?sslmode=require` (Neon URLs usually do by default).
 - **No YouTube transcripts** — GitHub Actions IPs are data-center ranges, which YouTube often blocks. Add Webshare residential proxy credentials, or accept that transcripts may be missing on some runs.

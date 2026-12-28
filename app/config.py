@@ -31,19 +31,21 @@ EMAIL_TOP_N = int(os.getenv("EMAIL_TOP_N", "10"))
 # with 404 model_not_found, the agent falls through LLM_MODEL_FALLBACKS
 # below (env-overridable, comma-separated).  Check the current list at
 # https://console.groq.com/docs/models before pinning a new primary.
-LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
+LLM_MODEL = os.getenv("LLM_MODEL") or "openai/gpt-oss-20b"
 
 # All currently-live Groq chat models suitable for summarization
-# (as of 2026-08-20). Kept ordered smallest -> largest so we upshift
+# (as of 2026-12-28). Kept ordered smallest -> largest so we upshift
 # only when a smaller model is gone. Refresh from the live list with:
 #   curl https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"
 _DEFAULT_FALLBACKS = ",".join(
     [
         "openai/gpt-oss-20b",
         "openai/gpt-oss-120b",
-        "qwen/qwen3.6-27b",
+        "qwen/qwen3.8-27b",
     ]
 )
+# `or`, not a getenv default: the workflows pass an empty string when the repo
+# variable is unset, and that should still mean "use the defaults".
 LLM_MODEL_FALLBACKS: List[str] = [
-    m.strip() for m in os.getenv("LLM_MODEL_FALLBACKS", _DEFAULT_FALLBACKS).split(",") if m.strip()
+    m.strip() for m in (os.getenv("LLM_MODEL_FALLBACKS") or _DEFAULT_FALLBACKS).split(",") if m.strip()
 ]

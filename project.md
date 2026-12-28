@@ -6,7 +6,7 @@ An intelligent news aggregation system that scrapes AI-related content from mult
 
 This project aggregates AI news from multiple sources:
 - **YouTube Channels**: Scrapes videos and transcripts from configured channels
-- **RSS Feeds**: Monitors OpenAI and Anthropic blog posts
+- **RSS Feeds**: Monitors Anthropic, OpenAI, Hugging Face, Import AI and Latent Space
 - **Processing**: Converts content to markdown, generates summaries, and creates digests
 - **Curation**: Ranks articles by relevance to user profile using LLM
 - **Delivery**: Sends personalized daily email digests
@@ -46,17 +46,20 @@ graph LR
    - **YouTube**: Fetches video transcripts
    - **Digests**: Generates summaries using LLM
 
-3. **Curation** (`app/services/process_curator.py`)
+3. **Semantic dedup** (`app/services/process_dedup.py`)
+   - Embeds each digest and marks the same story from another source as a duplicate
+
+4. **Curation** (`app/services/process_curator.py`)
    - Ranks digests by relevance to user profile
    - Uses LLM to score and rank articles
 
-4. **Email Generation** (`app/services/process_email.py`)
+5. **Email Generation** (`app/services/process_email.py`)
    - Creates personalized email digest
    - Selects top N articles
    - Generates introduction and formats content
    - Marks digests as sent to prevent duplicates
 
-5. **Delivery** (`app/services/email.py`)
+6. **Delivery** (`app/services/email.py`)
    - Sends HTML email via Gmail SMTP
 
 ### Daily Pipeline
@@ -66,7 +69,8 @@ The `run_daily_pipeline()` function orchestrates all steps:
 - Scrapes all sources
 - Processes content (markdown, transcripts)
 - Creates digests
-- Sends email
+- Merges duplicate stories
+- Ranks the digests and sends the email
 
 ## Project Structure
 
@@ -76,6 +80,7 @@ app/
 │   ├── base.py        # Base agent class
 │   ├── curator_agent.py   # Article ranking
 │   ├── digest_agent.py    # Summary generation
+│   ├── embedding_agent.py # Sentence embeddings for dedup
 │   └── email_agent.py     # Email content generation
 ├── config.py          # Configuration (YouTube channels)
 ├── database/          # Database layer
@@ -88,12 +93,16 @@ app/
 │   ├── base.py        # Base scraper for RSS feeds
 │   ├── anthropic.py   # Anthropic RSS scraper
 │   ├── openai.py      # OpenAI RSS scraper
+│   ├── huggingface.py # Hugging Face blog scraper
+│   ├── importai.py    # Import AI scraper
+│   ├── latentspace.py # Latent Space scraper
 │   └── youtube.py     # YouTube channel scraper
 ├── services/          # Processing services
 │   ├── base.py        # Base process service
 │   ├── process_anthropic.py
 │   ├── process_youtube.py
 │   ├── process_digest.py
+│   ├── process_dedup.py
 │   ├── process_curator.py
 │   ├── process_email.py
 │   └── email.py       # Email sending
@@ -154,7 +163,7 @@ class CustomScraper:
 
 - Python 3.12+
 - PostgreSQL database
-- OpenAI API key
+- Groq API key (free), or a Gemini or OpenAI key
 - Gmail app password (for email sending)
 - Webshare proxy credentials (optional, for YouTube transcript fetching)
 
@@ -168,7 +177,7 @@ class CustomScraper:
 
 3. Configure environment variables (copy `app/example.env` to `.env`):
    ```bash
-   OPENAI_API_KEY=your_key
+   GROQ_API_KEY=your_key
    MY_EMAIL=your_email@gmail.com
    APP_PASSWORD=your_gmail_app_password
    DATABASE_URL=postgresql://user:pass@host:port/db
@@ -222,31 +231,15 @@ uv run python -m app.services.process_email
 
 ## Deployment
 
-### Render.com
-
-The project is configured for deployment on Render.com:
-
-1. **Database**: PostgreSQL service (auto-configured)
-2. **Cron Job**: Scheduled daily execution via `render.yaml`
-3. **Environment**: Automatically detected as PRODUCTION when `DATABASE_URL` contains "render.com" (no manual setting needed)
-
-See `RENDER_SETUP.md` for detailed deployment instructions.
-
-### Docker
-
-Build and run:
-```bash
-docker build -t ai-news-aggregator .
-docker run --env-file .env ai-news-aggregator
-```
+GitHub Actions runs the daily pipeline ([daily.yml](.github/workflows/daily.yml)), and Render hosts the archive site ([render.yaml](render.yaml)). See [DEPLOYMENT.md](DEPLOYMENT.md) for the steps.
 
 ## Key Features
 
 - **Modular Architecture**: Base classes make it easy to extend
 - **Scraper Registry**: Add new sources with minimal code
-- **LLM-Powered**: Uses OpenAI for summarization and curation
+- **LLM-Powered**: Uses Groq by default for summarization and curation, with a model fallback chain
 - **Personalized**: User profile-based ranking
-- **Duplicate Prevention**: Tracks sent digests
+- **Duplicate Prevention**: Tracks sent digests and merges the same story across sources
 - **Environment Aware**: Supports LOCAL and PRODUCTION environments
 
 ## Technology Stack
@@ -255,7 +248,8 @@ docker run --env-file .env ai-news-aggregator
 - **PostgreSQL**: Database
 - **SQLAlchemy**: ORM
 - **Pydantic**: Data validation
-- **OpenAI API**: LLM processing
+- **OpenAI Python SDK**: LLM calls to Groq, Gemini or OpenAI
+- **sentence-transformers**: Embeddings for dedup
 - **feedparser**: RSS parsing
 - **youtube-transcript-api**: Video transcripts
 - **UV**: Package management
