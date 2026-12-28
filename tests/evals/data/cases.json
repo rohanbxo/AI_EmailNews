@@ -50,7 +50,8 @@
     "forbidden_terms": [
       "GPT-5",
       "Claude"
-    ]
+    ],
+    "decline": "may"
   },
   {
     "id": "youtube-podcast",
