@@ -6,7 +6,7 @@ Runs on a **fully free stack**: Groq (`openai/gpt-oss-20b`) + Neon Postgres + Gi
 
 - **Sources:** Anthropic, OpenAI, Hugging Face, Import AI, Latent Space, popular AI stories on Hacker News, AI repositories on GitHub Trending, and configurable YouTube channels
 - **Pipeline:** scrape → markdown/transcripts → rank → summarize → semantic dedup → email
-- **Model fallback:** if Groq removes or retires the primary model, the next one in the chain is tried
+- **Model fallback:** if Groq retires the primary model, or its daily limit is used up, the next one in the chain is tried
 - **Failures are visible:** a source that cannot be read is named in the email and on the Actions run page, and a failed step marks the run as failed without stopping the email
 - **Personalized:** ranking uses your interest profile in [app/profiles/user_profile.py](app/profiles/user_profile.py)
 - **Public archive site:** FastAPI + Jinja2 at [app/web/](app/web/), reuses the same DB
