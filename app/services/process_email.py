@@ -10,6 +10,7 @@ from ..agent import EmailAgent
 from ..agent.email_agent import EmailContent
 from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_TOP_N
 from ..database import Repository, get_session
+from ..links import safe_url
 from ..profiles import USER_PROFILE
 from .email import send_email
 
@@ -41,7 +42,7 @@ def _render_html(intro: str, items, failed_sources: Sequence[str] = ()) -> str:
                           letter-spacing:.06em;margin-bottom:4px;">
                 {escape(_SOURCE_LABEL.get(it['source_type'], it['source_type']))}
               </div>
-              <a href="{escape(it['url'])}"
+              <a href="{escape(safe_url(it['url']))}"
                  style="color:#111827;text-decoration:none;font-size:17px;font-weight:600;">
                 {escape(it['title'])}
               </a>
@@ -78,7 +79,7 @@ def _render_text(intro: str, items, failed_sources: Sequence[str] = ()) -> str:
     lines = [intro, ""]
     for it in items:
         lines.append(f"[{_SOURCE_LABEL.get(it['source_type'], it['source_type'])}] {it['title']}")
-        lines.append(it["url"])
+        lines.append(safe_url(it["url"]))
         lines.append(it["summary"])
         lines.append("")
     if failed_sources:
@@ -124,10 +125,19 @@ def run(failed_sources: Sequence[str] = ()) -> int:
 
         html = _render_html(content.intro, items, failed_sources)
         text = _render_text(content.intro, items, failed_sources)
-        send_email(to=to, subject=content.subject, html=html, text=text)
 
-        repo.mark_digests_sent([d.id for d in top])
-        return len(top)
+        # Record the send before sending. If the database went away afterwards,
+        # the same stories would be emailed again tomorrow.
+        ids = [d.id for d in top]
+        repo.mark_digests_sent(ids)
+        session.commit()
+        try:
+            send_email(to=to, subject=content.subject, html=html, text=text)
+        except Exception:
+            repo.mark_digests_unsent(ids)
+            session.commit()
+            raise
+        return len(ids)
 
 
 def main() -> None:

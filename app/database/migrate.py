@@ -3,12 +3,19 @@
 `Base.metadata.create_all` only creates missing tables — it never alters
 existing ones. This module applies the small set of schema deltas we've
 needed since v0. Safe to run repeatedly; each statement uses `IF NOT EXISTS`.
+`app.daily_runner` runs it at the start of every daily run.
 """
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from .connection import ENVIRONMENT, engine
+
+
+log = logging.getLogger(__name__)
 
 
 MIGRATIONS = [
@@ -33,12 +40,34 @@ MIGRATIONS = [
     """,
 ]
 
+# 2026-12-28: one digest per source row. (index name, digests column)
+UNIQUE_INDEXES = [
+    ("uq_digest_anthropic_article", "anthropic_article_id"),
+    ("uq_digest_openai_article", "openai_article_id"),
+    ("uq_digest_youtube_video", "youtube_video_id"),
+    ("uq_digest_blog_article", "blog_article_id"),
+]
+
+
+def _add_unique_indexes() -> None:
+    """Each in its own transaction. Existing duplicate digests block an index;
+    that is logged and skipped, so the daily run goes on and no data is lost."""
+    for name, column in UNIQUE_INDEXES:
+        try:
+            with engine.begin() as conn:
+                conn.execute(
+                    text(f"CREATE UNIQUE INDEX IF NOT EXISTS {name} ON digests({column})")
+                )
+        except IntegrityError:
+            log.warning("Index %s not added: some digests share the same %s", name, column)
+
 
 def main() -> None:
     print(f"Running migrations against {ENVIRONMENT}...")
     with engine.begin() as conn:
         for stmt in MIGRATIONS:
             conn.execute(text(stmt))
+    _add_unique_indexes()
     print(f"Applied {len(MIGRATIONS)} migration statement(s).")
 
 

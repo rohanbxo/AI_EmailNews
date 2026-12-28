@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ message }} — AI News Digest{% endblock %}
+
+{% block content %}
+<div class="empty">
+  <p style="margin:0 0 12px;">{{ message }}</p>
+  <a class="read-more" href="/">Go to the latest digest</a>
+</div>
+{% endblock %}

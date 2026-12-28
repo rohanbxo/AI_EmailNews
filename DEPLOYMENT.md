@@ -62,6 +62,7 @@ In the repo on github.com: **Settings → Secrets and variables → Actions → 
 | `DATABASE_URL` | from step 2 |
 | `MY_EMAIL` | your Gmail address |
 | `APP_PASSWORD` | from step 3 |
+| `HEALTHCHECK_URL` | *(optional)* see [Get told when a run is missed](#get-told-when-a-run-is-missed) |
 | `WEBSHARE_USERNAME` | *(optional)* Webshare proxy username |
 | `WEBSHARE_PASSWORD` | *(optional)* Webshare proxy password |
 
@@ -88,6 +89,12 @@ uv run python -m app.database.create_tables
 In the repo: **Actions → Daily AI News Digest → Run workflow**. After ~2 minutes you should get an email.
 
 After that, it runs automatically every day at 13:00 UTC. GitHub often starts scheduled runs hours late, so the pipeline looks back 72 hours and skips what it already has. Change the schedule by editing the `cron:` line in `.github/workflows/daily.yml`.
+
+### Get told when a run is missed
+
+GitHub can delay or skip scheduled runs, and it [switches them off](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) in a public repo after 60 days without activity. It emails you about a failed run, but not about one that never started.
+
+To catch that, create a free check at https://healthchecks.io with a period of 1 day and a grace time of 12 hours, and add its ping URL as the `HEALTHCHECK_URL` secret. The pipeline pings it after each good run, and you get an email when a ping is missing. If the schedule was switched off, turn it back on in **Actions → Daily AI News Digest → Enable workflow**.
 
 ---
 

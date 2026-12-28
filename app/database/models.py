@@ -157,6 +157,12 @@ class Digest(Base, _TimestampMixin):
             "blog_article_id",
             name="uq_digest_source",
         ),
+        # The constraint above never fires, because Postgres treats NULLs as
+        # different and every row has some. These do: one digest per source row.
+        Index("uq_digest_anthropic_article", "anthropic_article_id", unique=True),
+        Index("uq_digest_openai_article", "openai_article_id", unique=True),
+        Index("uq_digest_youtube_video", "youtube_video_id", unique=True),
+        Index("uq_digest_blog_article", "blog_article_id", unique=True),
         Index("ix_digest_sent_at", "sent_at"),
         Index("ix_digest_published_at", "published_at"),
         Index("ix_digest_dup_of", "dup_of_id"),

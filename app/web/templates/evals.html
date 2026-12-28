@@ -5,7 +5,7 @@
 <h2>Summary quality</h2>
 <p class="subtitle">
   LLM-as-judge scores over a fixed set of hand-crafted eval cases.
-  Regenerated on every CI run and every commit that touches the digest agent.
+  This is the last report saved in the repository. Pull requests that touch the digest agent get their own.
 </p>
 
 {% if not report %}
@@ -87,7 +87,7 @@
   <p class="subtitle" style="margin-top:22px;">
     <strong>F/I/C/N</strong> = faithfulness / informativeness / concision / no-hype (each 1-5, LLM-judged).
     <strong>Composite</strong> = 70% LLM axes + 30% required-facts recall, minus 15 per forbidden term.
-    See <a href="https://github.com/beerohan/AI_EmailNews/blob/main/tests/evals/README.md">the eval spec</a> for details.
+    See <a href="https://github.com/rohanbxo/AI_EmailNews/blob/main/tests/evals/README.md">the eval spec</a> for details.
   </p>
 {% endif %}
 {% endblock %}

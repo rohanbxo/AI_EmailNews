@@ -1,17 +1,17 @@
 <article class="card">
   <div class="tag {{ item.source_type }}">{{ item.source_label }}</div>
   <h3><a href="/digest/{{ item.id }}">{{ item.title }}</a></h3>
-  <p>{{ item.summary }}</p>
+  <p>{{ item.summary.strip() or "No summary was saved for this story." }}</p>
   <div class="meta">
     {% if item.score is not none %}<span class="score">Relevance {{ item.score }}/100</span>{% endif %}
     {% if item.published_at %}<span>{{ item.published_at.strftime('%b %d, %Y') }}</span>{% endif %}
-    <a href="{{ item.url }}" target="_blank" rel="noopener">Open original</a>
+    <a href="{{ item.url | safe_url }}" target="_blank" rel="noopener">Open original</a>
   </div>
   {% if item.also_covered_by %}
     <div class="also">
       Also covered by:
       {% for x in item.also_covered_by %}
-        <a href="{{ x.url }}" target="_blank" rel="noopener" title="{{ x.title }}">
+        <a href="{{ x.url | safe_url }}" target="_blank" rel="noopener" title="{{ x.title }}">
           <span class="tag {{ x.source_type }}">{{ x.source_label }}</span>
         </a>{% if not loop.last %} · {% endif %}
       {% endfor %}
