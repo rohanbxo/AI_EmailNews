@@ -16,7 +16,7 @@ class ScoredItem:
     id: int
     score: int  # 0-100
     kind: Optional[str] = None  # one of KINDS
-    same_as: Optional[int] = None  # another item of the same batch
+    same_as: Optional[int] = None  # an item that comes before this one in the result
     already_sent: Optional[int] = None  # id of a sent story about the same thing
     follows: Optional[int] = None  # id of a sent story this one continues
 
@@ -33,7 +33,7 @@ class CuratorAgent(BaseAgent):
         "0-19 = off topic, promotion or hype without substance.\n"
         "- kind: \"tool\" for software, a library or a repository to use; \"research\" for "
         "a paper, experiment, benchmark or technical deep dive; \"news\" for anything else.\n"
-        "- same_as: the id of an earlier item in the list that reports the very same event "
+        "- same_as: the id of an earlier item that reports the very same event "
         "or release, else null.\n"
         "- already_sent: the S-number of a sent story that reports the very same event or "
         "release, else null.\n"
@@ -47,36 +47,45 @@ class CuratorAgent(BaseAgent):
         "\"follows\": <str or null>}]}."
     )
     temperature = 0.0
-    batch_size = 20  # keeps one prompt inside the free tier's tokens per minute
+    # On long lists gpt-oss-20b left items out, or thought until it had no room to reply.
+    reasoning_effort = "low"
+    batch_size = 10
 
     def rank(
         self, *, profile_prompt: str, items: List[dict], sent: Sequence[dict] = ()
     ) -> List[ScoredItem]:
         """`sent` lists stories from recent emails, as {"id", "title"}."""
         result: List[ScoredItem] = []
+        error: Optional[Exception] = None
         for i in range(0, len(items), self.batch_size):
-            result.extend(
-                self._rank_with_retry(profile_prompt, items[i : i + self.batch_size], sent)
-            )
+            batch = items[i : i + self.batch_size]
+            try:
+                result += self._rank_with_retry(profile_prompt, batch, sent, items[:i])
+            except Exception as e:  # noqa: BLE001
+                log.exception("Could not rank %d items", len(batch))
+                error = e
+        if error and not result:
+            raise error
         return result
 
     def _rank_with_retry(
-        self, profile_prompt: str, items: List[dict], sent: Sequence[dict]
+        self, profile_prompt: str, items: List[dict], sent: Sequence[dict], earlier: List[dict]
     ) -> List[ScoredItem]:
         """Smaller models leave items out of a long list, so ask once more for those."""
-        result = self._rank_batch(profile_prompt, items, sent)
+        result = self._rank_batch(profile_prompt, items, sent, earlier)
         judged = {s.id for s in result}
         missing = [it for it in items if it["id"] not in judged]
+        found = [it for it in items if it["id"] in judged]
         if missing:
             log.info("Asking again about %d of %d items", len(missing), len(items))
             try:
-                result += self._rank_batch(profile_prompt, missing, sent)
+                result += self._rank_batch(profile_prompt, missing, sent, earlier + found)
             except Exception:  # noqa: BLE001
                 log.exception("Could not ask again; leaving %d items unranked", len(missing))
         return result
 
     def _rank_batch(
-        self, profile_prompt: str, items: List[dict], sent: Sequence[dict]
+        self, profile_prompt: str, items: List[dict], sent: Sequence[dict], earlier: List[dict]
     ) -> List[ScoredItem]:
         lines = []
         for it in items:
@@ -89,7 +98,10 @@ class CuratorAgent(BaseAgent):
         prompt = (
             f"Reader profile:\n{profile_prompt}\n\n"
             "Stories already sent:\n" + ("\n".join(sent_lines) or "(none)") + "\n\n"
-            f"Items ({len(items)} in total, and each needs an entry, also the irrelevant ones):\n"
+            "Earlier items, already scored:\n"
+            + ("\n".join(f"- id={it['id']} {it['title'][:100]}" for it in earlier) or "(none)")
+            + "\n\n"
+            f"Items to score ({len(items)} in total, and each needs an entry, also the irrelevant ones):\n"
             + "\n".join(lines)
         )
         data = self.complete_json(prompt)
@@ -99,22 +111,24 @@ class CuratorAgent(BaseAgent):
             return []
 
         sent_ids = {f"S{n}": s["id"] for n, s in enumerate(sent, 1)}
-        position = {it["id"]: n for n, it in enumerate(items)}
+        known = [*earlier, *items]
+        ids = {it["id"] for it in items}
+        position = {it["id"]: n for n, it in enumerate(known)}
         result: Dict[int, ScoredItem] = {}
         for r in replies:
             try:
                 item = ScoredItem(id=int(r["id"]), score=max(0, min(100, int(r["score"]))))
             except (KeyError, TypeError, ValueError, OverflowError):
                 continue
-            if item.id not in position:  # ignore ids the model made up
+            if item.id not in ids:  # ignore ids the model made up
                 continue
             if r.get("kind") in KINDS:
                 item.kind = r["kind"]
             same = r.get("same_as")
             # Only an earlier item, so two can't point at each other.
-            if type(same) is int and position.get(same, len(items)) < position[item.id]:
+            if type(same) is int and position.get(same, len(known)) < position[item.id]:
                 item.same_as = same
             item.already_sent = sent_ids.get(str(r.get("already_sent")))
             item.follows = sent_ids.get(str(r.get("follows")))
             result[item.id] = item
-        return list(result.values())
+        return [result[it["id"]] for it in items if it["id"] in result]

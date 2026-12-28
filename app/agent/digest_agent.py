@@ -28,8 +28,8 @@ class DigestResult:
 
 # What a reader wants to know depends on the kind of story (see CuratorAgent).
 _POINTS = {
-    "news": "what changed, and why it matters",
-    "tool": "what it does, and when you would use it",
+    "news": "what happened, and what follows from it according to the content",
+    "tool": "what it does, and its main limit or condition if the content gives one",
     "research": "what was studied, and the main result or takeaway",
 }
 
@@ -77,7 +77,11 @@ class DigestAgent(BaseAgent):
         "[...] marks where part of a long text was left out. "
         "No marketing language. No bullet points or markdown. "
         "Use only facts stated in the content. Never add names, numbers or claims "
-        "from memory, and never guess from the title. If the content has no facts "
+        "from memory, and never guess from the title. Don't add conclusions of your "
+        "own, such as why something matters, who it suits or that it is faster, unless "
+        "the content says so. Keep how certain things are: a plan, proposal, rumor or "
+        "a company's own claim must still read as one. Name whoever is behind the news "
+        "exactly as the source or content does. If the content has no facts "
         "to summarize, for example because it is only links or promotion, reply "
         f"with exactly {_NO_CONTENT} and nothing else."
     )

@@ -94,7 +94,7 @@ class ProcessDigest(ProcessService):
         repo.create_digest(summary="", dup_of_id=original_id, **job.fields)
 
     def _rank(self, repo: Repository, jobs: List[Job]) -> List[Job]:
-        """Judge new items from their opening text: 20 per LLM request, where
+        """Judge new items from their opening text: 10 per LLM request, where
         summarizing takes one request each. Returns the jobs without copies."""
         new = [job for job in jobs if job.score is None]
         if not new:
@@ -133,7 +133,7 @@ class ProcessDigest(ProcessService):
                 copies.add(s.id)
         groups: Dict[int, List[int]] = {}  # first item of a story -> all of them
         first_of: Dict[int, int] = {}
-        for s in sorted(judged, key=lambda s: s.id):  # same_as is always an earlier item
+        for s in judged:  # same_as is always an earlier one
             first_of[s.id] = first_of.get(s.same_as, s.id)
             if s.id not in copies:
                 groups.setdefault(first_of[s.id], []).append(s.id)

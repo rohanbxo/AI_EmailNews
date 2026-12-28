@@ -155,11 +155,29 @@ def test_failing_to_ask_again_keeps_the_first_scores():
     assert rank(*replies, items=items) == {0: 60}
 
 
+def test_a_copy_is_found_in_a_later_batch():
+    items = [{**ITEMS[0], "id": i} for i in range(11)]
+    first = json.dumps({"items": [{"id": i, "score": 60} for i in range(10)]})
+    second = json.dumps({"items": [{"id": 10, "score": 60, "same_as": 3}]})
+    got = CuratorAgent(FakeClient(first, second)).rank(profile_prompt="p", items=items)
+    assert got[-1].same_as == 3
+
+
+def test_one_failed_batch_keeps_the_others():
+    items = [{**ITEMS[0], "id": i} for i in range(12)]
+    limit = api_error(RateLimitError, 429, "rate_limit_exceeded")
+    second = json.dumps({"items": [{"id": i, "score": 60} for i in (10, 11)]})
+    models = 1 + len(LLM_MODEL_FALLBACKS)
+    assert rank(*[limit] * models, second, items=items) == {10: 60, 11: 60}
+    with pytest.raises(RateLimitError):
+        rank(*[limit] * models * 2, items=items)
+
+
 def test_curator_splits_long_lists():
     items = [{**ITEMS[0], "id": i} for i in range(25)]
     replies = [
         json.dumps({"items": [{"id": i, "score": i} for i in ids]})
-        for ids in (range(20), range(20, 25))
+        for ids in (range(10), range(10, 20), range(20, 25))
     ]
     assert len(rank(*replies, items=items)) == 25
 
