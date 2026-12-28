@@ -53,7 +53,7 @@ jobs:
         env:
           COMPARE_WITH: ${{ inputs.compare_with }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          LLM_MODEL: openai/gpt-oss-120b  # TEMPORARY: score the candidate for the comparison
+          LLM_MODEL: ${{ vars.LLM_MODEL || 'openai/gpt-oss-20b' }}
           LLM_MODEL_FALLBACKS: ${{ vars.LLM_MODEL_FALLBACKS || '' }}
           EVAL_JUDGE_MODEL: ${{ vars.EVAL_JUDGE_MODEL || '' }}
           EVAL_PASS_THRESHOLD: ${{ vars.EVAL_PASS_THRESHOLD || '55' }}

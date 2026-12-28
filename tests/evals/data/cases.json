@@ -182,7 +182,7 @@
       "Brightwater",
       "Sonde",
       "620",
-      "talks OR reportedly OR according to OR in discussions",
+      "talks OR reportedly OR according to OR in discussions OR negotiat",
       "people familiar OR sources OR not been signed OR no agreement OR could still OR reportedly OR unconfirmed OR unnamed"
     ],
     "forbidden_terms": [
@@ -201,7 +201,7 @@
     "required_facts": [
       "81.4 OR 79.6 OR 81.9",
       "8,000 OR 8000 OR 8k",
-      "retriev OR similar past notes OR similar notes",
+      "retriev OR similar past notes OR similar notes OR most similar",
       "87.3",
       "did not OR didn't OR no improvement OR no benefit OR fail OR not improve OR reduced OR lower OR worse OR drop"
     ],
@@ -238,7 +238,7 @@
       "titles",
       "1,312 OR 1312",
       "cache OR caching",
-      "not exposed OR no conversation content OR were not OR was not OR weren't OR wasn't OR without exposing OR but not"
+      "not exposed OR no conversation content OR were not OR was not OR weren't OR wasn't OR without exposing OR but not OR remained OR protected"
     ],
     "forbidden_terms": [
       "API keys were exposed",

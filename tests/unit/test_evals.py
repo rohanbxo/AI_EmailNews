@@ -92,6 +92,11 @@ def test_forbidden_terms_match_whole_words():
     assert _check_forbidden("So, um, yes.", ["um"]) == ["um"]
 
 
+def test_required_facts_ignore_how_numbers_are_written():
+    assert _check_required("a 34\u2011billion model, 40\u202f% cheaper, 1312 users",
+                           ["34 billion", "40%", "1,312"]) == 1.0
+
+
 def test_calls_wait_for_the_token_limit():
     client, clock = paced(FakeGroq(lambda *_: "ok", tokens=4000))
     for _ in range(3):

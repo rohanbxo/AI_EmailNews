@@ -148,14 +148,19 @@ def _normalize(text: str) -> str:
     return " ".join(text.lower().split())
 
 
+def _squash(text: str) -> str:
+    """Also drop spaces, hyphens and commas: "34-billion", "34 billion", "40 %", "1,312"."""
+    return re.sub(r"[\s,-]", "", _normalize(text))
+
+
 def _check_required(summary: str, expected: List[str]) -> float:
     if not expected:
         return 1.0
-    s = _normalize(summary)
+    s = _squash(summary)
     hits = 0
     for e in expected:
         # "A OR B" -> pass if either substring is present
-        alternatives = [_normalize(a) for a in e.split(" OR ")]
+        alternatives = [_squash(a) for a in e.split(" OR ")]
         if any(a in s for a in alternatives):
             hits += 1
     return hits / len(expected)
