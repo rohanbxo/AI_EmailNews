@@ -7,7 +7,7 @@ from openai import BadRequestError, NotFoundError, RateLimitError
 
 from app.agent.base import ModelsExhausted
 from app.agent.curator_agent import CuratorAgent
-from app.agent.digest_agent import DigestAgent, NotEnoughContent
+from app.agent.digest_agent import DigestAgent, NotEnoughContent, _excerpt
 from app.agent.email_agent import DEFAULT_SUBJECT, EmailAgent
 from app.config import LLM_MODEL, LLM_MODEL_FALLBACKS
 
@@ -183,3 +183,21 @@ def test_curator_reads_kinds_and_links_between_stories():
         ("research", None, 501, 502),
         (None, None, None, None),
     ]
+
+
+def test_long_text_keeps_its_start_middle_and_end():
+    words = [f"word{i}" for i in range(10_000)]
+    body = " ".join(["First.", *words[:5_000], "Halfway.", *words[5_000:], "Last."])
+
+    text = _excerpt(body, 12_000)
+
+    assert len(text) <= 12_000
+    start, middle, end = text.split("\n\n[...]\n\n")
+    assert start.startswith("First.") and "Halfway." in middle and end.endswith("Last.")
+    assert len(start) > len(middle) and len(start) > len(end)
+    # No word is cut in half.
+    assert set(text.split()) <= {*words, "First.", "Halfway.", "Last.", "[...]"}
+
+
+def test_text_within_the_limit_is_left_alone():
+    assert _excerpt("a b " * 3_000, 12_000) == "a b " * 3_000

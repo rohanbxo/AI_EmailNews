@@ -34,6 +34,28 @@ _POINTS = {
 }
 
 
+# Keeps token usage bounded: Groq's free tier allows 8,000 tokens a minute.
+_MAX_BODY = 12_000
+_GAP = "\n\n[...]\n\n"
+
+
+def _excerpt(body: str, limit: int = _MAX_BODY) -> str:
+    """The start, middle and end of a long text, because results often come late."""
+    if len(body) <= limit:
+        return body
+    room = limit - 2 * len(_GAP)
+    start, part = room * 4 // 10, room * 3 // 10
+    middle = (len(body) - part) // 2
+    # Cut between words, so half a number is never read as a whole one.
+    return _GAP.join(
+        (
+            re.sub(r"\S+\Z", "", body[:start]).rstrip(),
+            re.sub(r"\A\S+|\S+\Z", "", body[middle : middle + part]).strip(),
+            re.sub(r"\A\S+", "", body[-part:]).lstrip(),
+        )
+    )
+
+
 def _plain_text(text: str) -> str:
     """The email and the site show summaries as they are, so drop markdown marks
     and the special spaces and hyphens that some models like."""
@@ -52,6 +74,7 @@ class DigestAgent(BaseAgent):
         "say what it measures. Leave out setup details such as commands, settings, "
         "ports and system requirements. Never describe the page itself, such as its "
         "images or badges, and never mention what it lacks. "
+        "[...] marks where part of a long text was left out. "
         "No marketing language. No bullet points or markdown. "
         "Use only facts stated in the content. Never add names, numbers or claims "
         "from memory, and never guess from the title. If the content has no facts "
@@ -64,10 +87,9 @@ class DigestAgent(BaseAgent):
         self, *, title: str, body: str, source: str, kind: Optional[str] = None
     ) -> DigestResult:
         """Raises NotEnoughContent when there is nothing to summarize."""
-        body = body[:12000]  # keep token usage bounded
         prompt = (
             f"Source: {source}\nTitle: {title}\n\n"
-            f"Content:\n{body}\n\n"
+            f"Content:\n{_excerpt(body)}\n\n"
             f"Write the summary. Points: {_POINTS.get(kind, _POINTS['news'])}."
         )
         summary = self.complete(prompt)
