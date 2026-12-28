@@ -10,7 +10,8 @@ Runs on a **fully free stack**: Groq (`openai/gpt-oss-20b`) + Neon Postgres + Gi
 - **Failures are visible:** a source that cannot be read is named in the email and on the Actions run page, and a failed step marks the run as failed without stopping the email
 - **Personalized:** ranking uses your interest profile in [app/profiles/user_profile.py](app/profiles/user_profile.py)
 - **Public archive site:** FastAPI + Jinja2 at [app/web/](app/web/), reuses the same DB
-- **No duplicates:** sent items are tracked in the DB, and the same story from two sources is merged using sentence embeddings
+- **No duplicates:** the ranking step spots the same story from two sources before anything is summarized, and sentence embeddings catch what it misses
+- **Summaries that fit the story:** news, tools and research get different points, and a follow-up links to the earlier story it continues
 
 See [project.md](project.md) for the architecture overview and [DEPLOYMENT.md](DEPLOYMENT.md) for the free-tier deployment walkthrough.
 

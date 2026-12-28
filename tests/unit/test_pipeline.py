@@ -273,7 +273,7 @@ def test_declined_item_gives_up_its_place(monkeypatch, ranker):
 def test_copies_are_found_before_summarizing(monkeypatch, ranker):
     old = add_digest("old", sent_at=NOW)
     ranker.scores = {"T1": 60, "T2": 90, "T3": 70, "T4": 80}
-    # Newest first is the order they are listed in: T1 = 0, T2 = 1 and so on.
+    # They are listed newest first: T1 is item 0, T2 is item 1 and so on.
     ranker.extra = {
         "T2": {"same_as": 0},
         "T3": {"same_as": 1},
@@ -289,9 +289,9 @@ def test_copies_are_found_before_summarizing(monkeypatch, ranker):
             )
     assert digest_service(monkeypatch).run() == 1
     found = digests()
-    assert (found["T1"].summary, found["T1"].score) == ("about T1", 90)
-    for name in ("T2", "T3"):
-        assert (found[name].summary, found[name].dup_of_id) == ("", found["T1"].id)
+    assert (found["T2"].summary, found["T2"].score) == ("about T2", 90)
+    for name in ("T1", "T3"):
+        assert (found[name].summary, found[name].dup_of_id) == ("", found["T2"].id)
     assert found["T4"].dup_of_id == old
 
     # The later check leaves copies alone, and nothing comes back tomorrow.
@@ -299,7 +299,7 @@ def test_copies_are_found_before_summarizing(monkeypatch, ranker):
         process_dedup.embedding_agent, "embed", lambda texts: np.eye(384, dtype=np.float32)[: len(texts)]
     )
     ProcessDedup().run()
-    assert digests()["T2"].dup_of_id == found["T1"].id
+    assert digests()["T1"].dup_of_id == found["T2"].id
     assert digest_service(monkeypatch).run() == 0
 
 

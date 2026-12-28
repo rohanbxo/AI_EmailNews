@@ -5,7 +5,7 @@ import logging
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from ..agent import CuratorAgent, DigestAgent, NotEnoughContent
 from ..config import EMAIL_TOP_N, MAX_PER_SOURCE, MIN_SCORE
@@ -131,22 +131,26 @@ class ProcessDigest(ProcessService):
                 log.info("Already sent: %s", job.fields["title"][:80])
                 self._save_copy(repo, job, s.already_sent)
                 copies.add(s.id)
-        original = {s.id: s.same_as for s in judged if s.same_as is not None}
-        for i in original:
-            if i in copies:
-                continue
-            first = original[i]
-            while first in original:
-                first = original[first]
-            lead, job = new[first], new[i]
-            log.info("Same story: %s = %s", job.fields["title"][:80], lead.fields["title"][:80])
-            copies.add(i)
-            # The original stands for all of them, also on later days.
-            repo.update_item(job.model, job.row_id, score=0)
-            lead.copies.append(job)
-            if (job.score or 0) > (lead.score or 0):
-                lead.score = job.score
-                repo.update_item(lead.model, lead.row_id, score=lead.score)
+        groups: Dict[int, List[int]] = {}  # first item of a story -> all of them
+        first_of: Dict[int, int] = {}
+        for s in sorted(judged, key=lambda s: s.id):  # same_as is always an earlier item
+            first_of[s.id] = first_of.get(s.same_as, s.id)
+            if s.id not in copies:
+                groups.setdefault(first_of[s.id], []).append(s.id)
+        for group in groups.values():
+            # The best one stands for the story: of equal scores, the longest text.
+            lead = max(group, key=lambda i: (new[i].score, len(new[i].body)))
+            for i in group:
+                if i == lead:
+                    continue
+                job = new[i]
+                log.info(
+                    "Same story: %s = %s", job.fields["title"][:80], new[lead].fields["title"][:80]
+                )
+                copies.add(i)
+                new[lead].copies.append(job)
+                # Also on later days, if the story has to wait.
+                repo.update_item(job.model, job.row_id, score=0)
         repo.session.commit()
         dropped = {id(new[i]) for i in copies}
         return [job for job in jobs if id(job) not in dropped]
