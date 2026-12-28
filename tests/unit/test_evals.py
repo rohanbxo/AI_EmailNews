@@ -64,7 +64,15 @@ def test_cases_are_well_formed():
         assert case["required_facts"], case["id"]
         # A fact the article doesn't contain could never be met fairly.
         article = f"{case['source']} {case['title']} {case['body']}"
-        assert _check_required(article, case["required_facts"]) == 1.0, case["id"]
+        for fact in case["required_facts"]:
+            assert _check_required(article, [fact]) == 1.0, (case["id"], fact)
+
+
+def test_three_key_facts_earn_full_marks():
+    facts = ["alpha", "beta", "gamma", "delta", "epsilon"]
+    assert _check_required("alpha beta gamma", facts) == 1.0
+    assert _check_required("alpha", facts) == pytest.approx(1 / 3)
+    assert _check_required("alpha", facts[:2]) == 0.5
 
 
 def test_judge_uses_its_own_model_and_leaves_the_app_model_alone():

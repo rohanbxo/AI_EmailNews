@@ -19,10 +19,10 @@ Each candidate summary is scored on four LLM-judged axes (1-5) and two determini
 | Axis | What it catches |
 |---|---|
 | **faithfulness** | Hallucinated facts, invented numbers. |
-| **informativeness** | Preserves concrete numbers, names, benchmarks. |
-| **concision** | 3-5 sentences, no padding. |
+| **informativeness** | Misses the main point or the figures that carry it. |
+| **concision** | More than 3 short sentences, padding, setup details. |
 | **no_hype** | Avoids "revolutionary", "game-changing", etc. |
-| **required_facts** | Fraction of expected key terms present (deterministic substring). |
+| **required_facts** | Expected key terms present (deterministic substring). 3 earn full marks. |
 | **forbidden_terms** | Any listed forbidden term appearing costs 15 points each. |
 
 Composite score = `70% × normalized_llm_avg + 30% × required_facts_recall − 15 × forbidden_hits`.

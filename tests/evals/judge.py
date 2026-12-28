@@ -2,8 +2,8 @@
 
 Scores a candidate summary on four axes, each 1-5:
   - faithfulness: no invented facts; every claim is supported by the source.
-  - informativeness: preserves the concrete numbers, names, benchmarks.
-  - concision: 3-5 sentences, no padding.
+  - informativeness: gives the main point and the one or two figures that carry it.
+  - concision: 2-3 short sentences, about 60 words, no padding.
   - no_hype: avoids marketing language ("revolutionary", "game-changing").
 
 Plus two deterministic checks that don't need an LLM:
@@ -60,8 +60,8 @@ several minor problems, 2 = several serious problems, 1 = fails.
 
 Axes:
 - faithfulness: every claim in the summary is supported by the source, including its title and publisher. A wrong number, a wrong subject or a rumor told as fact is serious.
-- informativeness: preserves the most important numbers, names, caveats and mechanisms from the source. If the source itself has little information, a summary that says so is a 5.
-- concision: at most 5 sentences, no padding or filler.
+- informativeness: gives the main point of the source, why it matters, and the one or two figures or caveats that carry it. It is written to be short, so a missing detail is a problem only if a reader would be misled without it. If the source itself has little information, a summary that says so is a 5.
+- concision: at most 3 short sentences and about 60 words. No filler, setup details, lists of figures, or remarks on what the source lacks.
 - no_hype: avoids marketing language ("revolutionary", "unprecedented", "game-changing").
 
 Return strict JSON of the form:
@@ -144,6 +144,9 @@ def _parse_scores(text: str) -> dict:
     return data
 
 
+# A short summary can't hold every key fact, so this many earn full marks.
+FACTS_NEEDED = 3
+
 # Models like to write "SWE‑bench" and "82.1 %" with special hyphens and spaces.
 _HYPHENS = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-")
 
@@ -169,7 +172,7 @@ def _check_required(summary: str, expected: List[str]) -> float:
         alternatives = [_squash(a) for a in e.split(" OR ")]
         if any(a in s for a in alternatives):
             hits += 1
-    return hits / len(expected)
+    return min(1.0, hits / min(len(expected), FACTS_NEEDED))
 
 
 def _check_forbidden(summary: str, forbidden: List[str]) -> List[str]:
