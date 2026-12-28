@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import os
 from html import escape
-from typing import Sequence
+from typing import Optional, Sequence
 
 from ..agent import EmailAgent
 from ..agent.email_agent import EmailContent
@@ -39,6 +39,16 @@ _EMPTY = EmailContent(
 )
 
 
+def _earlier_html(earlier: Optional[dict]) -> str:
+    if not earlier:
+        return ""
+    return (
+        '<p style="margin:8px 0 0;color:#6b7280;font-size:13px;">Earlier, '
+        f'{escape(earlier["sent"])}: <a href="{escape(safe_url(earlier["url"]))}" '
+        f'style="color:#374151;">{escape(earlier["title"])}</a></p>'
+    )
+
+
 def _render_html(
     intro: str, items, failed_sources: Sequence[str] = (), videos: Sequence[dict] = ()
 ) -> str:
@@ -58,7 +68,7 @@ def _render_html(
               </a>
               <p style="margin:8px 0 0;color:#374151;font-size:14px;line-height:1.5;">
                 {escape(it['summary'])}
-              </p>
+              </p>{_earlier_html(it.get("earlier"))}
             </div>
             """
         )
@@ -103,6 +113,9 @@ def _render_text(
         lines.append(f"[{_SOURCE_LABEL.get(it['source_type'], it['source_type'])}] {it['title']}")
         lines.append(safe_url(it["url"]))
         lines.append(it["summary"])
+        if it.get("earlier"):
+            e = it["earlier"]
+            lines.append(f"Earlier, {e['sent']}: {e['title']} {safe_url(e['url'])}")
         lines.append("")
     if videos:
         lines.append(_VIDEOS_NOTE)
@@ -145,6 +158,7 @@ def run(
             return 0
 
         top = limit_per_source(digests, lambda d: d.source_type, MAX_PER_SOURCE)[:EMAIL_TOP_N]
+        earlier = {d.id: repo.earlier_story(d) for d in top}
         items = [
             {
                 "id": d.id,
@@ -152,6 +166,12 @@ def run(
                 "title": d.title,
                 "url": d.url,
                 "summary": d.summary,
+                "earlier": earlier[d.id]
+                and {
+                    "title": earlier[d.id].title,
+                    "url": earlier[d.id].url,
+                    "sent": f"{earlier[d.id].sent_at:%d %b}",
+                },
             }
             for d in top
         ]

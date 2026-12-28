@@ -210,8 +210,30 @@ class Repository:
         )
         return list(self.session.scalars(stmt))
 
-    def set_item_score(self, model, row_id: int, score: int) -> None:
-        self.session.execute(update(model).where(model.id == row_id).values(score=score))
+    def update_item(self, model, row_id: int, **values) -> None:
+        self.session.execute(update(model).where(model.id == row_id).values(**values))
+
+    def recently_sent(self, limit: int) -> List[Digest]:
+        stmt = (
+            select(Digest)
+            .where(Digest.sent_at.is_not(None))
+            .where(Digest.dup_of_id.is_(None))
+            .order_by(Digest.sent_at.desc(), Digest.id.desc())
+            .limit(limit)
+        )
+        return list(self.session.scalars(stmt))
+
+    def earlier_story(self, digest: Digest) -> Optional[Digest]:
+        """The sent digest that this one continues, if any."""
+        item = (
+            digest.blog_article
+            or digest.anthropic_article
+            or digest.openai_article
+            or digest.youtube_video
+        )
+        if item is None or item.follows_id is None:
+            return None
+        return self.session.get(Digest, item.follows_id)
 
     def create_digest(self, **kwargs) -> Digest:
         digest = Digest(**kwargs)

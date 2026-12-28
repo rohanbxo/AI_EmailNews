@@ -118,7 +118,7 @@ class FlakyAgent:
     def __init__(self, bad=()):
         self.bad = bad
 
-    def summarize(self, *, title, body, source):
+    def summarize(self, *, title, body, source, kind=None):
         if title in self.bad:
             raise ValueError("blank reply")
         return DigestResult(summary=f"about {title}")
@@ -216,11 +216,18 @@ def ranker(monkeypatch):
         scores = {}
         asked = []
 
-        def rank(self, *, profile_prompt, items):
-            Ranker.asked.append([it["title"] for it in items])
-            return [ScoredItem(it["id"], Ranker.scores[it["title"]]) for it in items]
+        extra = {}  # title -> other ScoredItem fields
 
-    Ranker.asked = []
+        def rank(self, *, profile_prompt, items, sent=()):
+            Ranker.asked.append([it["title"] for it in items])
+            return [
+                ScoredItem(
+                    it["id"], Ranker.scores[it["title"]], **Ranker.extra.get(it["title"], {})
+                )
+                for it in items
+            ]
+
+    Ranker.asked, Ranker.extra = [], {}
     monkeypatch.setattr(process_digest, "CuratorAgent", Ranker)
     return Ranker
 
@@ -263,6 +270,69 @@ def test_declined_item_gives_up_its_place(monkeypatch, ranker):
     assert set(digests()) == {"T4"}
 
 
+def test_copies_are_found_before_summarizing(monkeypatch, ranker):
+    old = add_digest("old", sent_at=NOW)
+    ranker.scores = {"T1": 60, "T2": 90, "T3": 70, "T4": 80}
+    # Newest first is the order they are listed in: T1 = 0, T2 = 1 and so on.
+    ranker.extra = {
+        "T2": {"same_as": 0},
+        "T3": {"same_as": 1},
+        "T4": {"already_sent": old},
+    }
+    with get_session() as s:
+        for n in (1, 2, 3, 4):
+            published = NOW - timedelta(hours=n)
+            s.add(
+                BlogArticle(
+                    source="importai", markdown="m", published_at=published, **article(n)
+                )
+            )
+    assert digest_service(monkeypatch).run() == 1
+    found = digests()
+    assert (found["T1"].summary, found["T1"].score) == ("about T1", 90)
+    for name in ("T2", "T3"):
+        assert (found[name].summary, found[name].dup_of_id) == ("", found["T1"].id)
+    assert found["T4"].dup_of_id == old
+
+    # The later check leaves copies alone, and nothing comes back tomorrow.
+    monkeypatch.setattr(
+        process_dedup.embedding_agent, "embed", lambda texts: np.eye(384, dtype=np.float32)[: len(texts)]
+    )
+    ProcessDedup().run()
+    assert digests()["T2"].dup_of_id == found["T1"].id
+    assert digest_service(monkeypatch).run() == 0
+
+
+def test_kind_reaches_the_summarizer_even_a_day_later(monkeypatch, ranker):
+    kinds = {}
+
+    class Agent(FlakyAgent):
+        def summarize(self, *, title, kind=None, **kw):
+            kinds[title] = kind
+            return super().summarize(title=title, **kw)
+
+    monkeypatch.setattr(process_digest, "DigestAgent", Agent)
+    ranker.scores = {f"T{n}": 100 - n for n in (1, 2, 3, 4)}
+    ranker.extra = {"T4": {"kind": "tool"}}
+    add_articles(1, 2, 3, 4)
+    ProcessDigest().run()
+    with get_session() as s:
+        Repository(s).mark_digests_sent([d.id for d in digests().values()])
+    ProcessDigest().run()
+    assert kinds["T4"] == "tool" and kinds["T1"] is None
+
+
+def test_email_links_to_the_earlier_story(monkeypatch, ranker, outbox):
+    old = add_digest("Old <news>", sent_at=NOW - timedelta(days=2))
+    ranker.scores = {"T1": 90}
+    ranker.extra = {"T1": {"follows": old}}
+    add_articles(1)
+    digest_service(monkeypatch).run()
+    assert process_email.run() == 1
+    assert "Old &lt;news&gt;</a>" in outbox[0]["html"]
+    assert f"Earlier, {NOW - timedelta(days=2):%d %b}: Old <news> https://x.test/" in outbox[0]["text"]
+
+
 def test_community_story_needs_real_text(monkeypatch):
     with get_session() as s:
         for name, body in (("bare", "Just a title"), ("full", REAL)):
@@ -283,11 +353,11 @@ def test_migration_adds_score_to_existing_tables():
     tables = ("anthropic_articles", "openai_articles", "youtube_videos", "blog_articles")
     with engine.begin() as conn:
         for t in tables:
-            conn.execute(text(f"ALTER TABLE {t} DROP COLUMN score"))
+            conn.execute(text(f"ALTER TABLE {t} DROP COLUMN score, DROP COLUMN kind"))
     migrations.main()
     with engine.begin() as conn:
         for t in tables:
-            conn.execute(text(f"SELECT score FROM {t}"))
+            conn.execute(text(f"SELECT score, kind, follows_id FROM {t}"))
 
 
 # -- dedup ------------------------------------------------------------------

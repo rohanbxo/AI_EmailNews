@@ -1,5 +1,6 @@
 import re
 from dataclasses import dataclass
+from typing import Optional
 
 from .base import BaseAgent
 
@@ -25,12 +26,20 @@ class DigestResult:
     summary: str
 
 
+# What a reader wants to know depends on the kind of story (see CuratorAgent).
+_POINTS = {
+    "news": "what changed or was announced, who it affects, and why it matters",
+    "tool": "what it does, how it works, and when you would use it",
+    "research": "the problem, the approach, and the result or takeaway",
+}
+
+
 class DigestAgent(BaseAgent):
     system_prompt = (
         "You summarize AI/ML news content for a technical reader. "
-        "Produce a tight 3-5 sentence summary capturing: (1) what was "
-        "announced/discussed, (2) why it matters, (3) any concrete numbers, "
-        "model names, or benchmarks. No marketing language. No bullet points. "
+        "Produce a tight 3-5 sentence summary with the points asked for, as far as "
+        "the content covers them, and any concrete numbers, model names, or "
+        "benchmarks. No marketing language. No bullet points. "
         "Use only facts stated in the content. Never add names, numbers or claims "
         "from memory, and never guess from the title. If the content is short, write "
         "a shorter summary. If it has no facts to summarize, for example because it "
@@ -38,13 +47,15 @@ class DigestAgent(BaseAgent):
     )
     temperature = 0.2
 
-    def summarize(self, *, title: str, body: str, source: str) -> DigestResult:
+    def summarize(
+        self, *, title: str, body: str, source: str, kind: Optional[str] = None
+    ) -> DigestResult:
         """Raises NotEnoughContent when there is nothing to summarize."""
         body = body[:12000]  # keep token usage bounded
         prompt = (
             f"Source: {source}\nTitle: {title}\n\n"
             f"Content:\n{body}\n\n"
-            "Write the summary."
+            f"Write the summary. Points: {_POINTS.get(kind, _POINTS['news'])}."
         )
         summary = self.complete(prompt)
         if _NO_CONTENT in summary or _REFUSAL.match(summary):

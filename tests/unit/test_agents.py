@@ -117,20 +117,20 @@ def rank(*replies, items=ITEMS):
 
 
 def test_curator_retries_non_json():
-    assert rank("sorry", "[1]", '{"scores": [{"id": 1, "score": 150}]}') == {1: 100}
+    assert rank("sorry", "[1]", '{"items": [{"id": 1, "score": 150}]}') == {1: 100}
 
 
 @pytest.mark.parametrize(
     "scores", [None, "high", {"1": 5}, ["x", None, {"id": 1}, {"id": 999, "score": 5}]]
 )
 def test_curator_ignores_wrong_shapes_and_unknown_ids(scores):
-    assert rank(json.dumps({"scores": scores})) == {}
+    assert rank(json.dumps({"items": scores})) == {}
 
 
 def test_curator_splits_long_lists():
     items = [{**ITEMS[0], "id": i} for i in range(25)]
     replies = [
-        json.dumps({"scores": [{"id": i, "score": i} for i in ids]})
+        json.dumps({"items": [{"id": i, "score": i} for i in ids]})
         for ids in (range(20), range(20, 25))
     ]
     assert len(rank(*replies, items=items)) == 25
@@ -147,3 +147,26 @@ def test_curator_splits_long_lists():
 def test_email_subject_is_always_one_usable_line(reply, subject, intro):
     content = EmailAgent(FakeClient(json.dumps(reply))).compose(profile_prompt="p", items=ITEMS)
     assert (content.subject, content.intro) == (subject, intro)
+
+
+def test_curator_reads_kinds_and_links_between_stories():
+    items = [{**ITEMS[0], "id": i} for i in range(5)]
+    reply = {
+        "items": [
+            {"id": 0, "score": 80, "kind": "tool", "same_as": 1},  # not an earlier item
+            {"id": 1, "score": 70, "kind": "news", "same_as": 0, "follows": None},
+            {"id": 2, "score": 60, "kind": "poem", "same_as": 2, "already_sent": "S9"},
+            {"id": 3, "score": 50, "kind": "research", "already_sent": "S1", "follows": "S2"},
+            {"id": 4, "score": 40, "same_as": 77, "follows": "nothing"},
+        ]
+    }
+    client = FakeClient(json.dumps(reply))
+    sent = [{"id": 501, "title": "a"}, {"id": 502, "title": "b"}]
+    got = CuratorAgent(client).rank(profile_prompt="p", items=items, sent=sent)
+    assert [(s.kind, s.same_as, s.already_sent, s.follows) for s in got] == [
+        ("tool", None, None, None),
+        ("news", 0, None, None),
+        (None, None, None, None),
+        ("research", None, 501, 502),
+        (None, None, None, None),
+    ]

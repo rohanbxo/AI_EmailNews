@@ -27,8 +27,11 @@ class _TimestampMixin:
 
 
 class _ScoredMixin:
-    # Relevance (0-100), set before summarizing. Null means not ranked yet.
-    score = Column(Integer)
+    """Set by CuratorAgent before summarizing."""
+
+    score = Column(Integer)  # relevance 0-100; null means not ranked yet
+    kind = Column(String(16))  # news | tool | research
+    follows_id = Column(Integer)  # sent digest that this story continues
 
 
 class AnthropicArticle(Base, _TimestampMixin, _ScoredMixin):
