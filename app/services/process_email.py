@@ -29,9 +29,16 @@ _SOURCE_LABEL = {
 
 
 _FAILED_NOTE = "Not checked today because of an error: "
+_VIDEOS_NOTE = "New videos without a summary, because YouTube gave no transcript:"
+_EMPTY = EmailContent(
+    subject="No new AI stories today",
+    intro="There were no new stories worth sending since the last email.",
+)
 
 
-def _render_html(intro: str, items, failed_sources: Sequence[str] = ()) -> str:
+def _render_html(
+    intro: str, items, failed_sources: Sequence[str] = (), videos: Sequence[dict] = ()
+) -> str:
     cards = []
     for it in items:
         cards.append(
@@ -54,8 +61,18 @@ def _render_html(intro: str, items, failed_sources: Sequence[str] = ()) -> str:
         )
     body = "\n".join(cards)
     note = ""
+    if videos:
+        links = "".join(
+            f'<li><a href="{escape(safe_url(v["url"]))}" style="color:#374151;">'
+            f"{escape(v['title'])}</a></li>"
+            for v in videos
+        )
+        note += (
+            f'<p style="color:#6b7280;font-size:13px;margin-bottom:4px;">{escape(_VIDEOS_NOTE)}</p>'
+            f'<ul style="font-size:13px;margin-top:0;">{links}</ul>'
+        )
     if failed_sources:
-        note = (
+        note += (
             '<p style="color:#9ca3af;font-size:12px;">'
             f"{escape(_FAILED_NOTE + ', '.join(failed_sources))}</p>"
         )
@@ -75,22 +92,35 @@ def _render_html(intro: str, items, failed_sources: Sequence[str] = ()) -> str:
 </body></html>"""
 
 
-def _render_text(intro: str, items, failed_sources: Sequence[str] = ()) -> str:
+def _render_text(
+    intro: str, items, failed_sources: Sequence[str] = (), videos: Sequence[dict] = ()
+) -> str:
     lines = [intro, ""]
     for it in items:
         lines.append(f"[{_SOURCE_LABEL.get(it['source_type'], it['source_type'])}] {it['title']}")
         lines.append(safe_url(it["url"]))
         lines.append(it["summary"])
         lines.append("")
+    if videos:
+        lines.append(_VIDEOS_NOTE)
+        lines.extend(f"- {v['title']}: {safe_url(v['url'])}" for v in videos)
+        lines.append("")
     if failed_sources:
         lines.append(_FAILED_NOTE + ", ".join(failed_sources))
     return "\n".join(lines)
 
 
-def run(failed_sources: Sequence[str] = ()) -> int:
+def run(
+    failed_sources: Sequence[str] = (),
+    skipped_videos: Sequence[dict] = (),
+    *,
+    send_if_empty: bool = False,
+) -> int:
     """Build and send today's digest email. Returns number of items sent.
 
     `failed_sources` are named at the bottom, so a dead feed gets noticed.
+    `skipped_videos` are listed there as links, without a summary. With
+    `send_if_empty`, a day without stories gets a short email that says so.
     """
     to = os.getenv("MY_EMAIL")
     if not to:
@@ -100,7 +130,15 @@ def run(failed_sources: Sequence[str] = ()) -> int:
         repo = Repository(session)
         digests = repo.unsent_digests(hours=DIGEST_LOOKBACK_HOURS)
         if not digests:
-            log.info("No unsent digests; nothing to email.")
+            log.info("No unsent digests.")
+            if send_if_empty:
+                parts = (_EMPTY.intro, [], failed_sources, skipped_videos)
+                send_email(
+                    to=to,
+                    subject=_EMPTY.subject,
+                    html=_render_html(*parts),
+                    text=_render_text(*parts),
+                )
             return 0
 
         top = digests[:EMAIL_TOP_N]
@@ -123,8 +161,8 @@ def run(failed_sources: Sequence[str] = ()) -> int:
             log.exception("Could not write the intro; sending with a plain subject")
             content = EmailContent()
 
-        html = _render_html(content.intro, items, failed_sources)
-        text = _render_text(content.intro, items, failed_sources)
+        html = _render_html(content.intro, items, failed_sources, skipped_videos)
+        text = _render_text(content.intro, items, failed_sources, skipped_videos)
 
         # Record the send before sending. If the database went away afterwards,
         # the same stories would be emailed again tomorrow.

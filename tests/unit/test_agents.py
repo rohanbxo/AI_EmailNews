@@ -7,7 +7,7 @@ from openai import BadRequestError, NotFoundError
 
 from app.agent.base import ModelsExhausted
 from app.agent.curator_agent import CuratorAgent
-from app.agent.digest_agent import DigestAgent
+from app.agent.digest_agent import DigestAgent, NotEnoughContent
 from app.agent.email_agent import DEFAULT_SUBJECT, EmailAgent
 from app.config import LLM_MODEL, LLM_MODEL_FALLBACKS
 
@@ -79,6 +79,33 @@ def test_blank_reply_is_retried_then_rejected():
     assert summarize(FakeClient("  ", None, "summary")) == "summary"
     with pytest.raises(ValueError):
         summarize(FakeClient("", "", ""))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "NO_CONTENT",
+        "**NO_CONTENT**",
+        "I\u2019m sorry, but the provided source contains only a video description with links.",
+        "I cannot summarize this article.",
+        "The provided description only lists the video's chapters.",
+    ],
+)
+def test_refusals_are_not_summaries(reply):
+    with pytest.raises(NotEnoughContent):
+        summarize(FakeClient(reply))
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Unfortunately named but fast, Snail-2 answers in 40 ms.",
+        "The source code is now public, and only the weights stay closed.",
+        "The article provides a guide to batching.",
+    ],
+)
+def test_real_summaries_are_kept(reply):
+    assert summarize(FakeClient(reply)) == reply
 
 
 ITEMS = [{"id": 1, "source_type": "openai", "title": "t", "summary": "s"}]

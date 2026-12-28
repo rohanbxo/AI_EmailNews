@@ -21,6 +21,12 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _digest_since() -> datetime:
+    """Items with nothing to summarize never get a digest. Stop trying once they
+    would be too old to email."""
+    return _utcnow() - timedelta(days=EMAIL_MAX_AGE_DAYS)
+
+
 class Repository:
     """Data access for scraped content and digests.
 
@@ -138,6 +144,7 @@ class Repository:
             .outerjoin(Digest, Digest.anthropic_article_id == AnthropicArticle.id)
             .where(Digest.id.is_(None))
             .where(AnthropicArticle.markdown.is_not(None))
+            .where(AnthropicArticle.created_at >= _digest_since())
             .order_by(AnthropicArticle.published_at.desc().nullslast())
             .limit(limit)
         )
@@ -149,6 +156,7 @@ class Repository:
             .outerjoin(Digest, Digest.openai_article_id == OpenAIArticle.id)
             .where(Digest.id.is_(None))
             .where(OpenAIArticle.markdown.is_not(None))
+            .where(OpenAIArticle.created_at >= _digest_since())
             .order_by(OpenAIArticle.published_at.desc().nullslast())
             .limit(limit)
         )
@@ -160,6 +168,7 @@ class Repository:
             .outerjoin(Digest, Digest.blog_article_id == BlogArticle.id)
             .where(Digest.id.is_(None))
             .where(BlogArticle.markdown.is_not(None))
+            .where(BlogArticle.created_at >= _digest_since())
             .order_by(BlogArticle.published_at.desc().nullslast())
             .limit(limit)
         )
@@ -168,18 +177,27 @@ class Repository:
     def youtube_needing_digest(self, limit: int = 50) -> List[YouTubeVideo]:
         """Videos ready to summarize.
 
-        Includes videos where the transcript is `unavailable` — we still
-        summarize those, but from the video description instead of the
-        transcript (see process_digest.py). This keeps the pipeline useful
-        on days when YouTube blocks the runner IP for transcript fetches.
+        Includes videos where the transcript is `unavailable`: process_digest.py
+        uses their description if it says enough, and skips them if not.
         """
         stmt = (
             select(YouTubeVideo)
             .outerjoin(Digest, Digest.youtube_video_id == YouTubeVideo.id)
             .where(Digest.id.is_(None))
             .where(YouTubeVideo.transcript_status.in_(("ok", "unavailable")))
-            # Newest first: videos with nothing to summarize never get a digest,
-            # and would otherwise fill the limit over time.
+            .where(YouTubeVideo.created_at >= _digest_since())
+            .order_by(YouTubeVideo.published_at.desc().nullslast())
+            .limit(limit)
+        )
+        return list(self.session.scalars(stmt))
+
+    def channel_descriptions(self, video: YouTubeVideo, limit: int = 20) -> List[str]:
+        """Descriptions of other videos from the same channel, newest first."""
+        stmt = (
+            select(YouTubeVideo.description)
+            .where(YouTubeVideo.channel_id == video.channel_id)
+            .where(YouTubeVideo.id != video.id)
+            .where(YouTubeVideo.description.is_not(None))
             .order_by(YouTubeVideo.published_at.desc().nullslast())
             .limit(limit)
         )
