@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from openai import BadRequestError, NotFoundError
+from openai import BadRequestError, NotFoundError, RateLimitError
 
 from app.agent.base import ModelsExhausted
 from app.agent.curator_agent import CuratorAgent
@@ -44,9 +44,10 @@ def summarize(client):
     [
         api_error(NotFoundError, 404, "model_not_found"),
         api_error(BadRequestError, 400, "model_decommissioned"),
+        api_error(RateLimitError, 429, "rate_limit_exceeded"),
     ],
 )
-def test_retired_model_falls_back(error):
+def test_unavailable_model_falls_back(error):
     client = FakeClient(error, "summary")
     assert summarize(client) == "summary"
     assert client.models == [LLM_MODEL, LLM_MODEL_FALLBACKS[1]]
@@ -64,6 +65,13 @@ def test_all_models_retired_is_not_retried():
     gone = api_error(NotFoundError, 404, "model_not_found")
     client = FakeClient(*[gone] * 9)
     with pytest.raises(ModelsExhausted):
+        summarize(client)
+    assert len(client.models) == len(set(client.models))
+
+
+def test_all_models_over_their_limit_is_not_retried():
+    client = FakeClient(*[api_error(RateLimitError, 429, "rate_limit_exceeded")] * 9)
+    with pytest.raises(RateLimitError):
         summarize(client)
     assert len(client.models) == len(set(client.models))
 
