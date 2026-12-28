@@ -26,7 +26,7 @@ from typing import Dict, List
 # Load .env for local runs (CI supplies env directly).
 import app.database.connection  # noqa: F401  side-effect: loads .env
 
-from app.agent.digest_agent import DigestAgent
+from app.agent.digest_agent import DigestAgent, NotEnoughContent
 from app.config import LLM_MODEL
 from tests.evals.judge import CaseScore, SummaryJudge
 
@@ -46,9 +46,12 @@ def _load_cases() -> List[dict]:
 
 
 def _summarize_one(agent: DigestAgent, case: dict) -> str:
-    return agent.summarize(
-        title=case["title"], body=case["body"], source=case["source"]
-    ).summary
+    try:
+        return agent.summarize(
+            title=case["title"], body=case["body"], source=case["source"]
+        ).summary
+    except NotEnoughContent:
+        return "The source does not say enough to summarize."
 
 
 def run_evals() -> dict:

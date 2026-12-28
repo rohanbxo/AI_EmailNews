@@ -118,7 +118,8 @@ uv run python main.py
 - **`rate_limit_exceeded` from Groq** — you've hit the free-tier limit for that model. The retry logic in `BaseAgent` handles short bursts; if it keeps happening, lower `EMAIL_TOP_N` or switch `LLM_MODEL` to another model.
 - **No email arrives** — confirm `APP_PASSWORD` is a Gmail App Password, not your normal password, and that 2FA is on for the Google account.
 - **`SSL connection has been closed unexpectedly`** — make sure your Neon `DATABASE_URL` includes `?sslmode=require` (Neon URLs usually do by default).
-- **No YouTube transcripts** — GitHub Actions IPs are data-center ranges, which YouTube often blocks. Add Webshare residential proxy credentials, or accept that transcripts may be missing on some runs.
+- **No YouTube transcripts** — GitHub Actions IPs are data-center ranges, which YouTube usually blocks. A video without a transcript is summarized from its description only when the description says something real. Otherwise the email lists it as a link. Webshare residential proxy credentials can bring transcripts back.
+- **"No new AI stories today"** — the run worked, but there was nothing worth sending.
 - **Empty digest emails** — usually means no new source items in the last 72h. Increase `DIGEST_LOOKBACK_HOURS` to verify.
 
 ---

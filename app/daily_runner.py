@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import datetime, timedelta, timezone
 from typing import Callable, List
 
 import requests
@@ -54,6 +55,7 @@ def run_daily_pipeline() -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     log.info("=== Daily pipeline start ===")
+    started = datetime.now(timezone.utc) - timedelta(minutes=5)  # clocks may differ
     problems: List[str] = []
 
     def step(label: str, fn: Callable[[], object]) -> None:
@@ -72,19 +74,28 @@ def run_daily_pipeline() -> None:
         # Shown as an annotation on the GitHub Actions run page.
         print(f"::warning title=News source failed::{' '.join(failure.split())}", flush=True)
 
+    skipped_videos: List[dict] = []
+
     step("Step 2/6: markdown conversion", lambda: ProcessAnthropic().run())
     step("Step 3/6: youtube transcripts", lambda: ProcessYouTube().run())
 
     def digests() -> None:
-        service = ProcessDigest()
-        if service.run() == 0 and service.failed:
+        service = ProcessDigest(new_since=started)
+        processed = service.run()
+        skipped_videos.extend(service.skipped_videos)
+        if processed == 0 and service.failed:
             raise RuntimeError(f"none of {service.failed} items could be summarized")
 
     step("Step 4/6: digests", digests)
     step("Step 5/6: semantic dedup", lambda: ProcessDedup().run())
     step("Step 6/6: curator", lambda: ProcessCurator().run())
 
-    sent = run_email(sorted({f.split(": http")[0] for f in source_failures}))
+    sent = run_email(
+        sorted({f.split(": http")[0] for f in source_failures}),
+        skipped_videos,
+        # "No new stories" would be wrong if a step broke on the way.
+        send_if_empty=not problems,
+    )
     log.info("Email step sent %d items.", sent)
 
     if problems:
