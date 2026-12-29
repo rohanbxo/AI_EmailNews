@@ -20,7 +20,7 @@ def show(name, **kw):
     except NotEnoughContent: print("CHECK", name, "| declined"); return
     except Exception as e: print("CHECK", name, "| FAILED", repr(e)[:200]); return
     print("CHECK", name, "|", repr(raw[-1]), "| KEPT", r)
-IDS = ("release-numbers-1", "unconfirmed-report", "regulation", "deprecation-dates", "negative-result", "marketing-heavy", "short-but-real", "survey-percentages")
+IDS = ("deprecation-dates", "regulation", "marketing-heavy", "survey-percentages", "short-but-real", "long-tutorial", "withdrawn-model", "negative-result")
 for c in R._load_cases():
     if c["id"] in IDS: show(c["id"], title=c["title"], body=c["body"], source=c["source"], kind=c["kind"])
 n = 0
@@ -28,8 +28,8 @@ for a in HackerNewsScraper().get_articles(hours=72):
     body = html_to_markdown(a.raw_html) or ""
     if not has_enough_text(body): continue
     talk = top_comments(a.discussion_url)
-    print("CHECK LIVE", a.title, a.discussion_url, len(talk), [t[:300] for t in talk])
+    print("CHECK LIVE", a.title, a.discussion_url, len(talk), [t[:500] for t in talk])
     show(a.title, title=a.title, body=body, source="Web page shared on Hacker News", kind="news", comments=talk)
     n += 1
-    if n == 3: break
+    if n == 2: break
 print("CHECK left", client.remaining)
