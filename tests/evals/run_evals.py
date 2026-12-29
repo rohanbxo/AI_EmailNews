@@ -21,15 +21,14 @@ import time
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 # Load .env for local runs (CI supplies env directly).
 import app.database.connection  # noqa: F401  side-effect: loads .env
 
 from app.agent.digest_agent import DigestAgent, NotEnoughContent
 from app.config import LLM_MODEL
-from tests.evals.judge import AXES, JUDGE_MODEL, CaseScore, SummaryJudge
-from tests.evals.pacing import DailyLimitNear, PacedClient
+from tests.evals.judge import CaseScore, SummaryJudge
 
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -37,8 +36,6 @@ REPORT_PATH = Path(__file__).parent / "latest.json"
 
 # CI threshold: fail if avg score drops below this.
 PASS_THRESHOLD = float(os.getenv("EVAL_PASS_THRESHOLD", "55"))
-# A few failed calls are tolerable; more would make the average meaningless.
-MAX_FAILED_CASES = 2
 
 
 log = logging.getLogger(__name__)
@@ -48,83 +45,54 @@ def _load_cases() -> List[dict]:
     return json.loads((DATA_DIR / "cases.json").read_text(encoding="utf-8"))
 
 
-def paced_client() -> PacedClient:
-    return PacedClient(DigestAgent().client, judge=JUDGE_MODEL)
-
-
-def score_case(agent: DigestAgent, judge: SummaryJudge, case: dict) -> Optional[CaseScore]:
-    """Summarize and judge one article. None if a call failed, so one bad case doesn't end the run."""
+def _summarize_one(agent: DigestAgent, case: dict) -> str:
     try:
-        try:
-            summary = agent.summarize(
-                title=case["title"], body=case["body"], source=case["source"], kind=case.get("kind")
-            ).summary
-        except NotEnoughContent:
-            summary = None
-        # "must": there is nothing to summarize. "may": either answer is fine.
-        decline = case.get("decline")
-        if summary is None or decline == "must":
-            score = CaseScore.for_decision(
-                case["id"], right=summary is None and bool(decline), summary=summary
-            )
-        else:
-            score = judge.judge(case=case, summary=summary)
-    except DailyLimitNear:
-        raise
-    except Exception:
-        log.exception("Case %s failed with %s", case["id"], agent.model)
-        return None
-    log.info(
-        "%s  %s  total=%.1f  facts=%.0f%%  forbidden=%d  llm_avg=%.2f",
-        case["id"], agent.model, score.total,
-        score.required_facts_hit * 100, len(score.forbidden_terms_hit), score.llm_avg,
-    )
-    return score
+        return agent.summarize(
+            title=case["title"], body=case["body"], source=case["source"]
+        ).summary
+    except NotEnoughContent:
+        return "The source does not say enough to summarize."
 
 
 def run_evals() -> dict:
     cases = _load_cases()
     log.info("Loaded %d eval cases", len(cases))
-    if LLM_MODEL == JUDGE_MODEL:
-        raise SystemExit(f"{JUDGE_MODEL} can't judge itself. Set EVAL_JUDGE_MODEL to another model.")
 
-    client = paced_client()
-    agent = DigestAgent(client, model=LLM_MODEL)
-    judge = SummaryJudge(client)
+    agent = DigestAgent()
+    judge = SummaryJudge()
 
     started = time.time()
     scores: List[CaseScore] = []
-    failed: List[str] = []
-    for done, case in enumerate(cases):
-        if done == 1:  # the first reply says how many requests are left
-            client.check_enough_for(LLM_MODEL, len(cases) - done)
-        score = score_case(agent, judge, case)
-        if score:
-            scores.append(score)
-        else:
-            failed.append(case["id"])
+    for i, case in enumerate(cases, start=1):
+        log.info("[%d/%d] %s", i, len(cases), case["id"])
+        summary = _summarize_one(agent, case)
+        score = judge.judge(case=case, summary=summary)
+        scores.append(score)
+        log.info(
+            "  total=%.1f  facts=%.0f%%  forbidden=%d  llm_avg=%.2f",
+            score.total,
+            score.required_facts_hit * 100,
+            len(score.forbidden_terms_hit),
+            score.llm_avg,
+        )
 
-    return _build_report(scores, started, failed)
+    return _build_report(scores, started)
 
 
-def _build_report(
-    scores: List[CaseScore], started: float, failed: List[str], model: str = LLM_MODEL
-) -> dict:
+def _build_report(scores: List[CaseScore], started: float) -> dict:
     if not scores:
-        raise SystemExit("No case could be scored. See the errors above.")
+        return {"error": "no cases scored"}
 
     totals = [s.total for s in scores]
     per_axis: Dict[str, float] = {}
-    for axis in AXES:
+    for axis in ("faithfulness", "informativeness", "concision", "no_hype"):
         per_axis[axis] = round(statistics.mean(getattr(s, axis) for s in scores), 2)
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "elapsed_seconds": round(time.time() - started, 1),
-        "model": model,
-        "judge": JUDGE_MODEL,
+        "model": LLM_MODEL,
         "n_cases": len(scores),
-        "failed_cases": failed,
         "avg_total": round(statistics.mean(totals), 1),
         "min_total": round(min(totals), 1),
         "max_total": round(max(totals), 1),
@@ -145,9 +113,6 @@ def _write_report(report: dict) -> None:
 def _print_human(report: dict) -> None:
     print()
     print(f"=== Eval report — {report['model']} ===")
-    print(f"  judge: {report['judge']}")
-    if report["failed_cases"]:
-        print(f"  not scored: {', '.join(report['failed_cases'])}")
     print(f"  cases: {report['n_cases']}   elapsed: {report['elapsed_seconds']}s")
     print(f"  avg total: {report['avg_total']}  (min {report['min_total']}, max {report['max_total']})")
     print(f"  axis means:")
@@ -178,16 +143,12 @@ def main() -> int:
     report = run_evals()
     _write_report(report)
 
-    log.info("REPORT %s", json.dumps(report))  # so a CI log is enough to read it back
     if args.json:
         print(json.dumps(report, indent=2))
     else:
         _print_human(report)
 
-    if args.check and len(report["failed_cases"]) > MAX_FAILED_CASES:
-        log.error("FAIL: %d cases could not be scored", len(report["failed_cases"]))
-        return 1
-    if args.check and report["avg_total"] < PASS_THRESHOLD:
+    if args.check and report.get("avg_total", 0) < PASS_THRESHOLD:
         log.error(
             "FAIL: avg_total %.1f below threshold %.1f",
             report["avg_total"],

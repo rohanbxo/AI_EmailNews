@@ -102,8 +102,7 @@ class BaseAgent:
     system_prompt: str = "You are a helpful assistant."
     temperature: float = 0.2
 
-    def __init__(self, client: Optional[OpenAI] = None, *, model: Optional[str] = None):
-        self.pinned_model = model
+    def __init__(self, client: Optional[OpenAI] = None):
         if client is not None:
             self.client = client
         else:
@@ -112,7 +111,7 @@ class BaseAgent:
 
     @property
     def model(self) -> str:
-        return self.pinned_model or _active_model or LLM_MODEL
+        return _active_model or LLM_MODEL
 
     @retry(
         stop=stop_after_attempt(3),
@@ -136,8 +135,6 @@ class BaseAgent:
         chain = _model_chain()
         # Start from the model that worked last time, then try the others.
         candidates = [m for m in [_active_model] if m] + [m for m in chain if m != _active_model]
-        if self.pinned_model:
-            candidates = [self.pinned_model]
         last_exc: Optional[Exception] = None
 
         for model_name in candidates:
@@ -162,8 +159,7 @@ class BaseAgent:
                 log.warning("Model '%s' is over its limit. Trying the next one.", model_name)
                 last_exc = e
                 continue
-            if not self.pinned_model:
-                _active_model = model_name
+            _active_model = model_name
             text = (resp.choices[0].message.content or "").strip()
             if not text:
                 raise ValueError(f"Model '{model_name}' returned a blank reply")

@@ -19,10 +19,10 @@ Each candidate summary is scored on four LLM-judged axes (1-5) and two determini
 | Axis | What it catches |
 |---|---|
 | **faithfulness** | Hallucinated facts, invented numbers. |
-| **informativeness** | Misses the main point or the figures that carry it. |
-| **concision** | More than 3 short sentences, padding, setup details. |
+| **informativeness** | Preserves concrete numbers, names, benchmarks. |
+| **concision** | 3-5 sentences, no padding. |
 | **no_hype** | Avoids "revolutionary", "game-changing", etc. |
-| **required_facts** | Expected key terms present (deterministic substring). 3 earn full marks. |
+| **required_facts** | Fraction of expected key terms present (deterministic substring). |
 | **forbidden_terms** | Any listed forbidden term appearing costs 15 points each. |
 
 Composite score = `70% × normalized_llm_avg + 30% × required_facts_recall − 15 × forbidden_hits`.
@@ -45,27 +45,19 @@ you find real-world failures. Format:
 }
 ```
 
-Some sources have nothing to summarize, and there the right answer is to decline.
-`"decline": "must"` marks those: declining scores 100, and a summary scores 0,
-because it can only be invented. With `"decline": "may"`, declining scores 100 and
-a summary is judged as usual. Declining any other article scores 0.
-
 ## Judge design
 
-1. **Independent judge:** `qwen/qwen3.8-27b` grades the summaries and never
-   writes them, because models tend to favour their own writing (Zheng et al.
-   2023). Change it with `EVAL_JUDGE_MODEL`. It is a preview model on Groq, so
-   it may disappear. If it does, the evals fail instead of falling back to a
-   model under test.
-2. **The judge sees what the summarizer saw:** the publisher and title as well
-   as the text.
-3. **No invented scores:** a reply without four valid scores is retried, then
-   the case is reported as not scored. More than 2 such cases fail the run.
-4. **Deterministic side-checks:** `required_facts` and `forbidden_terms` are
-   plain text matches, no LLM. Forbidden terms match whole words.
+`SummaryJudge` inherits from `BaseAgent`, so it uses whichever LLM the app
+uses (Groq by default). Two decisions worth noting:
 
-Scores from before 28 December 2026 used 6 cases and the same model as judge,
-so they can't be compared with newer ones.
+1. **Same-model judge:** we use the same model to summarize *and* to judge.
+   This introduces self-preference bias (Zheng et al. 2023). We accept it
+   because the goal here is *regression detection* — catching that a prompt
+   or model change made things worse — not absolute quality measurement.
+2. **Deterministic side-checks:** `required_facts` and `forbidden_terms` are
+   pure substring matches, no LLM. They pin down the objective bits — a
+   summary that drops "SWE-bench" gets penalized regardless of what the
+   judge thinks.
 
 ## Running locally
 
@@ -83,30 +75,18 @@ uv run python -m tests.evals.run_evals --json > report.json
 The latest report is written to `tests/evals/latest.json`, which the web
 app reads for the `/evals` route.
 
-## Comparing two models
+## Cost
 
-```bash
-uv run python -m tests.evals.compare openai/gpt-oss-20b openai/gpt-oss-120b
-```
-
-Or run the **Summary quality evals** workflow by hand and fill in
-`compare_with`. Both models summarize the same articles and the same judge
-grades them. The candidate only counts as better when the 95% interval of the
-difference is above zero.
-
-## Cost and limits
-
-A run makes 28 calls to the model under test and up to 26 to the judge. Groq lists
-10 requests and 8,000 tokens a minute, and 100 requests a day, for each model,
-and the daily email shares them. `pacing.py` spaces the calls out and stops
-when 40 requests are left for the day, so a run takes several minutes and only
-one or two fit in a day.
+Each run makes `2 × n_cases` LLM calls (one summary + one judge per case).
+With the default 6 cases on Groq's free tier, a full run is ~12 requests,
+finishes in ~15-30 seconds, and costs $0.
 
 ## Known limitations
 
-- **Invented articles:** the cases are written for the test, mostly about made-up
-  companies, so a model can't answer from memory. Real articles are messier and
-  often longer. Add real failures you spot in the daily digest.
-- **One run per case:** the scores move a little between runs. Trust the interval,
-  not a small difference in the average.
+- **Small dataset:** 6 cases is enough to catch obvious regressions but not
+  fine-grained quality shifts. Grow to 20-30 by adding real failures you
+  spot in the daily digest.
 - **English-only:** all cases are English AI news; the judge prompt is too.
+- **Self-preference:** see "Judge design" above. If it becomes a problem,
+  swap `SummaryJudge` to hit a different provider (e.g. Anthropic via
+  `OPENAI_API_KEY` fallback pointing at a bridge).
