@@ -139,7 +139,7 @@ def _is_grounded(why: str, *, content: str, summary: str) -> bool:
         return False
     from_source = len(words & source) / len(words)
     new = len(words - _stems(summary)) / len(words)
-    return from_source >= 0.7 and new >= 0.5
+    return from_source >= 0.7 and new >= 0.4
 
 
 # Enough to tell what people think, without crowding out the article.
@@ -149,7 +149,7 @@ _MAX_COMMENT = 500
 class DigestAgent(BaseAgent):
     system_prompt = (
         "You summarize AI/ML news for a technical reader who skims on a phone. "
-        "Write 2 or 3 short sentences, at most 60 words in total, in plain text. "
+        "Write 1 to 3 short sentences, at most 50 words in total, in plain text. "
         "Give the points asked for, as far as the content covers them. "
         "Include a number only when it is the point of the story, two at most, and "
         "say what it measures. Leave out setup details such as commands, settings, "
@@ -167,15 +167,16 @@ class DigestAgent(BaseAgent):
         f"with exactly {_NO_CONTENT} and nothing else.\n"
         "Write the summary without a label, then these lines:\n"
         "PROOF: a sentence of the content, copied exactly, that states a consequence for "
-        "people who use or build AI, such as what they can now do, must change, save or "
-        "lose, and that your summary leaves out. Most stories have none: then write NONE.\n"
-        "WHY: that sentence in plain words, at most 25, close to the original and with "
-        "nothing added, or NONE.\n"
-        "STATUS: one word. announced = a product, model or feature that is promised but "
-        "can't be used yet, never a law or a shutdown; unconfirmed = a rumor, leak or unnamed "
-        "source; claim = a seller praises its own product with results that nobody else "
-        "checked; released = the news is that a product, model or tool can now be used; "
-        "none = anything else, such as research, surveys and opinions, or when in doubt."
+        "people who use or build AI: what they can now do, must do, save, lose or risk. "
+        "Many stories have none: then write NONE.\n"
+        "WHY: that consequence in one plain sentence of at most 20 words, naming who or what "
+        "it is about, with nothing added. Leave it out of the summary. NONE if PROOF is NONE.\n"
+        "STATUS: one word. other = research, surveys, opinions, company news, laws, "
+        "shutdowns, removals and anything that fits none of these; released = a new product, "
+        "model or tool that people can use today, even if parts of it come later; announced = "
+        "a new product, model or tool that nobody can use yet; unconfirmed = a rumor, leak or "
+        "unnamed source; claim = a seller's advertisement for something that is not new. "
+        "When in doubt: other."
     )
     temperature = 0.2
 
