@@ -161,7 +161,10 @@ def test_a_summary_cut_off_mid_sentence_is_asked_again():
     assert got.summary == "Northlight released two models."
 
 
-ARTICLE = "Quill now runs on one graphics card, so a small team can host it. The price is 2 dollars."
+ARTICLE = (
+    "Quill now runs on one graphics card, so a small team can host it. The price is 2 dollars. "
+    "Average waiting time fell from 11 minutes to 8 minutes."
+)
 
 
 def details(reply, comments=("a", "b", "c")):
@@ -171,8 +174,8 @@ def details(reply, comments=("a", "b", "c")):
 
 def test_details_are_split_from_the_summary():
     got = details(
-        "Quill is out.\n\nWHY: Small teams can host it themselves.\n"
-        "PROOF: \u201cso a small team can host it\u201d\n**STATUS:** Released\n"
+        "Quill is out.\n\nPROOF: \u201cso a small team can host it\u201d\n"
+        "WHY: Small teams can host it themselves.\n**STATUS:** Released\n"
         "PEOPLE: Commenters like the price, but some doubt the speed."
     )
     assert got.summary == "Quill is out."
@@ -185,8 +188,22 @@ def test_details_are_split_from_the_summary():
     "proof", ["NONE", "", "host it", "so every small team can host it for free"]
 )
 def test_a_reason_without_a_real_quote_is_dropped(proof):
-    got = details(f"Quill is out.\nWHY: It saves money.\nPROOF: {proof}\nSTATUS: none")
+    got = details(f"Quill is out.\nPROOF: {proof}\nWHY: A small team can host it.\nSTATUS: none")
     assert (got.summary, got.why, got.status) == ("Quill is out.", None, None)
+
+
+@pytest.mark.parametrize(
+    "summary, why, kept",
+    [
+        ("Quill is out.", "A small team can host it.", True),
+        ("Quill is out.", "It makes startups more competitive against big vendors.", False),
+        ("Quill is out.", "Average waiting time fell by 3 minutes.", False),  # worked out
+        ("Small teams can now host Quill.", "A small team can host it.", False),  # said already
+    ],
+)
+def test_a_reason_must_come_from_the_article_and_be_new(summary, why, kept):
+    got = details(f"{summary}\nPROOF: so a small team can host it\nWHY: {why}\nSTATUS: none")
+    assert got.why == (why if kept else None)
 
 
 def test_empty_cut_off_or_unasked_details_are_dropped():
