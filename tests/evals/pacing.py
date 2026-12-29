@@ -61,6 +61,9 @@ class PacedClient:
             )
         self._sleep(max(0.0, self._ready_at.get(model, 0.0) - self._clock()))
 
+        if model == self._judge:
+            # Groq refuses a request that might write more than 1,000 tokens a minute.
+            kwargs.setdefault("max_completion_tokens", 900)
         started = self._clock()
         self._ready_at[model] = started + 60 / REQUESTS_PER_MINUTE
         raw = self._client.chat.completions.with_raw_response.create(model=model, **kwargs)
