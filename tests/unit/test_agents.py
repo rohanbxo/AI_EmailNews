@@ -206,6 +206,17 @@ def test_a_reason_must_come_from_the_article_and_be_new(summary, why, kept):
     assert got.why == (why if kept else None)
 
 
+def test_labelled_summary_can_come_last():
+    got = details(
+        "PROOF: so a small team can host it\nWHY: A small team can host it.\n"
+        "STATUS: other\nPEOPLE: NONE\n**SUMMARY:** Quill is out.\nIt is small."
+    )
+    assert (got.summary, got.status, got.opinions) == ("Quill is out. It is small.", None, None)
+    assert got.why == "A small team can host it."
+    with pytest.raises(NotEnoughContent):
+        details("PROOF: NONE\nWHY: NONE\nSTATUS: other\nSUMMARY: NO_CONTENT")
+
+
 def test_empty_cut_off_or_unasked_details_are_dropped():
     proof = "PROOF: so a small team can host it"
     got = details(f"Quill is out.\nWHY: NONE.\n{proof}\nSTATUS: maybe\nPEOPLE: Commenters say that")
