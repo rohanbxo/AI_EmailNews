@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from ..agent import CuratorAgent, DigestAgent, NotEnoughContent
 from ..config import EMAIL_TOP_N, MAX_PER_SOURCE, MIN_SCORE
@@ -30,6 +30,8 @@ _BLOG_SOURCE_LABELS = {
 _COMMUNITY_SOURCES = ("hackernews", "github")
 # Summarized beyond EMAIL_TOP_N, to make up for near-duplicates.
 SPARE = 5
+# How many sent stories new ones are compared with, about a week of emails.
+SENT_STORIES = 60
 
 
 @dataclass
@@ -40,6 +42,8 @@ class Job:
     model: type
     row_id: int
     score: Optional[int]
+    kind: Optional[str]
+    copies: List["Job"] = field(default_factory=list)  # the same story elsewhere
 
 
 class ProcessDigest(ProcessService):
@@ -60,21 +64,23 @@ class ProcessDigest(ProcessService):
         self.failed = 0
         self.skipped_videos = []
         jobs = self._pending(repo)
-        self._rank(repo, jobs)
+        jobs = self._rank(repo, jobs)
         n = 0
         for job in self._select(repo, jobs):
             fields = job.fields
             try:
                 result = self.agent.summarize(
-                    title=fields["title"], body=job.body, source=job.label
+                    title=fields["title"], body=job.body, source=job.label, kind=job.kind
                 )
-                repo.create_digest(summary=result.summary, score=job.score, **fields)
+                digest = repo.create_digest(summary=result.summary, score=job.score, **fields)
+                for copy in job.copies:
+                    self._save_copy(repo, copy, digest.id)
                 repo.session.commit()
                 n += 1
             except NotEnoughContent:
                 log.info("Nothing to summarize in %s (%s)", fields["url"], fields["title"][:60])
                 # Or it would take a place from another story every day.
-                repo.set_item_score(job.model, job.row_id, 0)
+                repo.update_item(job.model, job.row_id, score=0)
                 repo.session.commit()
             except Exception:  # noqa: BLE001
                 repo.session.rollback()
@@ -82,12 +88,17 @@ class ProcessDigest(ProcessService):
                 log.exception("Could not summarize %s", fields["url"])
         return n
 
-    def _rank(self, repo: Repository, jobs: List[Job]) -> None:
-        """Score new items from their opening text: 20 per LLM request, where
-        summarizing takes one request each."""
+    @staticmethod
+    def _save_copy(repo: Repository, job: Job, original_id: int) -> None:
+        """A digest without a summary, so the site can say who else covered it."""
+        repo.create_digest(summary="", dup_of_id=original_id, **job.fields)
+
+    def _rank(self, repo: Repository, jobs: List[Job]) -> List[Job]:
+        """Judge new items from their opening text: 10 per LLM request, where
+        summarizing takes one request each. Returns the jobs without copies."""
         new = [job for job in jobs if job.score is None]
         if not new:
-            return
+            return jobs
         items = [
             {
                 "id": i,
@@ -97,15 +108,52 @@ class ProcessDigest(ProcessService):
             }
             for i, job in enumerate(new)
         ]
+        sent = [{"id": d.id, "title": d.title} for d in repo.recently_sent(SENT_STORIES)]
         try:
-            scores = CuratorAgent().rank(profile_prompt=USER_PROFILE.as_prompt(), items=items)
+            judged = CuratorAgent().rank(
+                profile_prompt=USER_PROFILE.as_prompt(), items=items, sent=sent
+            )
         except Exception:  # noqa: BLE001
             log.exception("Could not rank new items; summarizing the newest instead")
-            return
-        for s in scores:
-            new[s.id].score = s.score
-            repo.set_item_score(new[s.id].model, new[s.id].row_id, s.score)
+            return jobs
+
+        for s in judged:
+            job = new[s.id]
+            job.score, job.kind = s.score, s.kind
+            repo.update_item(
+                job.model, job.row_id, score=s.score, kind=s.kind, follows_id=s.follows
+            )
+
+        copies = set()
+        for s in judged:
+            job = new[s.id]
+            if s.already_sent is not None:
+                log.info("Already sent: %s", job.fields["title"][:80])
+                self._save_copy(repo, job, s.already_sent)
+                copies.add(s.id)
+        groups: Dict[int, List[int]] = {}  # first item of a story -> all of them
+        first_of: Dict[int, int] = {}
+        for s in judged:  # same_as is always an earlier one
+            first_of[s.id] = first_of.get(s.same_as, s.id)
+            if s.id not in copies:
+                groups.setdefault(first_of[s.id], []).append(s.id)
+        for group in groups.values():
+            # The best one stands for the story: of equal scores, the longest text.
+            lead = max(group, key=lambda i: (new[i].score, len(new[i].body)))
+            for i in group:
+                if i == lead:
+                    continue
+                job = new[i]
+                log.info(
+                    "Same story: %s = %s", job.fields["title"][:80], new[lead].fields["title"][:80]
+                )
+                copies.add(i)
+                new[lead].copies.append(job)
+                # Also on later days, if the story has to wait.
+                repo.update_item(job.model, job.row_id, score=0)
         repo.session.commit()
+        dropped = {id(new[i]) for i in copies}
+        return [job for job in jobs if id(job) not in dropped]
 
     def _select(self, repo: Repository, jobs: List[Job]) -> List[Job]:
         """The best items that can still get into the next email. The others keep
@@ -140,7 +188,7 @@ class ProcessDigest(ProcessService):
                 "published_at": row.published_at,
                 fk: row.id,
             }
-            jobs.append(Job(body, label, fields, type(row), row.id, row.score))
+            jobs.append(Job(body, label, fields, type(row), row.id, row.score, row.kind))
 
         for art in repo.anthropic_needing_digest():
             add(art, art.markdown or "", "Anthropic blog", "anthropic", "anthropic_article_id")

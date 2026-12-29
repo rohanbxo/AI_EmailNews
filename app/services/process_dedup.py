@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Tuple
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..agent import embedding_agent
 from ..database import Digest, get_session
@@ -55,7 +55,12 @@ class ProcessDedup(ProcessService):
         # -- Phase 1: fetch ids + text for digests missing embeddings -------
         with get_session() as s:
             missing = list(
-                s.scalars(select(Digest).where(Digest.embedding.is_(None)))
+                s.scalars(
+                    select(Digest)
+                    .where(Digest.embedding.is_(None))
+                    # ProcessDigest already marked these as copies of a story.
+                    .where(func.trim(Digest.summary) != "")
+                )
             )
             missing_payload: List[Tuple[int, str]] = [
                 (d.id, f"{d.title}\n\n{d.summary}") for d in missing

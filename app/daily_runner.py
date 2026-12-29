@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Callable, List
+from typing import Callable, Dict, List
 
 import requests
 
@@ -42,6 +42,18 @@ def _ping_healthcheck() -> None:
     except requests.RequestException as e:
         # The URL is a secret, so log only the kind of error.
         log.warning("Health check ping failed: %s", type(e).__name__)
+
+
+def _failed_names(failures: List[str]) -> List[str]:
+    """"youtube: OpenAI: https://..." and more like it -> "youtube (OpenAI, ...)"."""
+    parts: Dict[str, List[str]] = {}
+    for failure in failures:
+        source, _, rest = failure.partition(": ")
+        feeds = parts.setdefault(source, [])
+        feed = rest.partition(": http")[0]
+        if feed != rest and feed not in feeds:
+            feeds.append(feed)
+    return [f"{s} ({', '.join(feeds)})" if feeds else s for s, feeds in sorted(parts.items())]
 
 
 def run_daily_pipeline() -> None:
@@ -91,7 +103,7 @@ def run_daily_pipeline() -> None:
     step("Step 6/6: curator", lambda: ProcessCurator().run())
 
     sent = run_email(
-        sorted({f.split(": http")[0] for f in source_failures}),
+        _failed_names(source_failures),
         skipped_videos,
         # "No new stories" would be wrong if a step broke on the way.
         send_if_empty=not problems,

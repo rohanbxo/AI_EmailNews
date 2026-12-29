@@ -39,10 +39,11 @@ MIGRATIONS = [
     CREATE INDEX IF NOT EXISTS ix_digest_dup_of ON digests(dup_of_id)
     """,
     # 2026-12-28: stories are ranked before they are summarized.
-    "ALTER TABLE anthropic_articles ADD COLUMN IF NOT EXISTS score INTEGER",
-    "ALTER TABLE openai_articles ADD COLUMN IF NOT EXISTS score INTEGER",
-    "ALTER TABLE youtube_videos ADD COLUMN IF NOT EXISTS score INTEGER",
-    "ALTER TABLE blog_articles ADD COLUMN IF NOT EXISTS score INTEGER",
+    *(
+        f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column}"
+        for table in ("anthropic_articles", "openai_articles", "youtube_videos", "blog_articles")
+        for column in ("score INTEGER", "kind VARCHAR(16)", "follows_id INTEGER")
+    ),
 ]
 
 # 2026-12-28: one digest per source row. (index name, digests column)
