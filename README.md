@@ -41,20 +41,20 @@ It's read-only and reuses the same Neon Postgres database. Deploy it to Render f
 
 ## Summary quality evals
 
-Six fixed articles are summarized and scored by an LLM judge plus deterministic checks for required facts and forbidden terms. Pull requests that change the agents or the digest step run the suite and fail below 55/100.
+28 test articles are summarized, then scored by a different model (`qwen/qwen3.8-27b`) plus fixed checks for required facts and forbidden terms. Pull requests that change the agents or the digest step run the suite and fail below 55/100.
 
-Latest committed report ([tests/evals/latest.json](tests/evals/latest.json), 19 August 2026, `openai/gpt-oss-20b`):
+Latest results, 29 December 2026 ([full comparison](tests/evals/comparison.json)):
 
-| Measure | Result |
-|---|---|
-| Average score | 72.9 / 100 |
-| Lowest and highest case | 24.4 and 94.0 |
-| Faithfulness | 3.5 / 5 |
-| Informativeness | 4.67 / 5 |
-| Concision | 4.67 / 5 |
-| No hype | 4.33 / 5 |
+| Measure | `gpt-oss-20b` (default) | `gpt-oss-120b` |
+|---|---|---|
+| Average score | 92.4 / 100 | 93.1 / 100 |
+| Lowest case | 72.5 | 82.5 |
+| Faithfulness | 4.82 / 5 | 4.64 / 5 |
+| Informativeness | 3.71 / 5 | 3.82 / 5 |
+| Concision | 4.93 / 5 | 4.96 / 5 |
+| No hype | 5 / 5 | 5 / 5 |
 
-The lowest score is an article with almost no content. Six cases catch regressions but do not measure quality in general, and the same model writes and judges the summaries. See [tests/evals/README.md](tests/evals/README.md) for the method.
+The larger model is not clearly better: the difference of 0.7 points has a 95% interval of -1.4 to 3.2. The smaller model's lowest score is a summary that stopped mid-sentence, and the app now asks again when that happens. The articles are written for the test, so real ones may score differently. See [tests/evals/README.md](tests/evals/README.md) for the method.
 
 ## Customize
 
