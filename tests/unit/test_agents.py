@@ -48,15 +48,15 @@ def summarize(client):
     ],
 )
 def test_unavailable_model_falls_back(error):
-    client = FakeClient(error, "summary")
-    assert summarize(client) == "summary"
+    client = FakeClient(error, "Summary.")
+    assert summarize(client) == "Summary."
     assert client.models == [LLM_MODEL, LLM_MODEL_FALLBACKS[1]]
 
 
 def test_working_model_is_remembered_then_replaced_if_it_retires():
     gone = api_error(BadRequestError, 400, "model_decommissioned")
-    client = FakeClient(gone, "one", "two", gone, gone, "three")
-    assert [summarize(client) for _ in range(3)] == ["one", "two", "three"]
+    client = FakeClient(gone, "One.", "Two.", gone, gone, "Three.")
+    assert [summarize(client) for _ in range(3)] == ["One.", "Two.", "Three."]
     second, third = LLM_MODEL_FALLBACKS[1], LLM_MODEL_FALLBACKS[2]
     assert client.models == [LLM_MODEL, second, second, second, LLM_MODEL, third]
 
@@ -78,13 +78,13 @@ def test_all_models_over_their_limit_is_not_retried():
 
 def test_other_bad_requests_do_not_switch_model():
     bad = api_error(BadRequestError, 400, "json_validate_failed")
-    client = FakeClient(bad, "ok")
-    assert summarize(client) == "ok"
+    client = FakeClient(bad, "Ok.")
+    assert summarize(client) == "Ok."
     assert client.models == [LLM_MODEL, LLM_MODEL]
 
 
 def test_blank_reply_is_retried_then_rejected():
-    assert summarize(FakeClient("  ", None, "summary")) == "summary"
+    assert summarize(FakeClient("  ", None, "Summary.")) == "Summary."
     with pytest.raises(ValueError):
         summarize(FakeClient("", "", ""))
 
@@ -153,6 +153,12 @@ def test_failing_to_ask_again_keeps_the_first_scores():
     limit = api_error(RateLimitError, 429, "rate_limit_exceeded")
     replies = [json.dumps({"items": [{"id": 0, "score": 60}]})] + [limit] * 5
     assert rank(*replies, items=items) == {0: 60}
+
+
+def test_a_summary_cut_off_mid_sentence_is_asked_again():
+    client = FakeClient("Northlight released two models. Quill", "Northlight released two models.")
+    got = DigestAgent(client).summarize(title="t", body="b", source="s")
+    assert got.summary == "Northlight released two models."
 
 
 def test_a_copy_is_found_in_a_later_batch():

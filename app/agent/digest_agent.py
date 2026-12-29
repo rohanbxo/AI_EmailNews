@@ -65,6 +65,15 @@ def _plain_text(text: str) -> str:
     return " ".join(text.replace("\u2011", "-").split())
 
 
+def _whole(text: str) -> str:
+    """Replies sometimes stop mid-sentence. A ValueError makes the client ask again."""
+    if _NO_CONTENT in text or _REFUSAL.match(text):
+        return text  # there is no summary to check
+    if not re.search(r"[.!?][\"'”’)*`]*\Z", text.strip()):
+        raise ValueError(f"The summary stops mid-sentence: {text[-60:]!r}")
+    return text
+
+
 class DigestAgent(BaseAgent):
     system_prompt = (
         "You summarize AI/ML news for a technical reader who skims on a phone. "
@@ -96,7 +105,7 @@ class DigestAgent(BaseAgent):
             f"Content:\n{_excerpt(body)}\n\n"
             f"Write the summary. Points: {_POINTS.get(kind, _POINTS['news'])}."
         )
-        summary = self.complete(prompt)
+        summary = self.complete(prompt, parse=_whole)
         if _NO_CONTENT in summary or _REFUSAL.match(summary):
             raise NotEnoughContent(title)
         return DigestResult(summary=_plain_text(summary))

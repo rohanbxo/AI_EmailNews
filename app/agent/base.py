@@ -176,12 +176,13 @@ class BaseAgent:
             f"Update LLM_MODEL / LLM_MODEL_FALLBACKS (see https://console.groq.com/docs/models)."
         ) from last_exc
 
-    def complete(self, user_prompt: str) -> str:
+    def complete(self, user_prompt: str, parse: Callable[[str], T] = str) -> T:
         return self._chat(
             [
                 {"role": "system", "content": self.system_prompt},
                 {"role": "user", "content": user_prompt},
-            ]
+            ],
+            parse=parse,
         )
 
     def complete_json(self, user_prompt: str) -> dict:
