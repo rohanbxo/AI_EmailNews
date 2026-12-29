@@ -12,6 +12,8 @@ Runs on a **fully free stack**: Groq (`openai/gpt-oss-20b`) + Neon Postgres + Gi
 - **Public archive site:** FastAPI + Jinja2 at [app/web/](app/web/), reuses the same DB
 - **No duplicates:** the ranking step spots the same story from two sources before anything is summarized, and sentence embeddings catch what it misses
 - **Summaries that fit the story:** news, tools and research get different points, and a follow-up links to the earlier story it continues
+- **Fact or claim:** a label says when a story is only announced, unconfirmed or the maker's own claim
+- **More than a summary:** why it matters, if the article itself says so, and what Hacker News commenters think
 
 See [project.md](project.md) for the architecture overview and [DEPLOYMENT.md](DEPLOYMENT.md) for the free-tier deployment walkthrough.
 
