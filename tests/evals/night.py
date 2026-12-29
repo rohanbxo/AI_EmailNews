@@ -7,7 +7,7 @@ from app.services.process_anthropic import html_to_markdown
 from tests.evals import run_evals as R
 logging.basicConfig(level=logging.INFO)
 client = R.paced_client()
-agent = DigestAgent(client, model="openai/gpt-oss-20b")
+agent = DigestAgent(client, model="openai/gpt-oss-120b")
 raw = []
 complete = agent.complete
 def spy(prompt, parse=str):
@@ -20,7 +20,7 @@ def show(name, **kw):
     except NotEnoughContent: print("CHECK", name, "| declined"); return
     except Exception as e: print("CHECK", name, "| FAILED", repr(e)[:200]); return
     print("CHECK", name, "|", repr(raw[-1]), "| KEPT", r)
-IDS = ("deprecation-dates", "marketing-heavy", "short-but-real", "withdrawn-model", "tradeoff-direction")
+IDS = ("deprecation-dates", "marketing-heavy", "short-but-real", "withdrawn-model", "tradeoff-direction", "regulation", "links-only-video")
 for c in R._load_cases():
     if c["id"] in IDS: show(c["id"], title=c["title"], body=c["body"], source=c["source"], kind=c["kind"])
 print("CHECK left", client.remaining)
