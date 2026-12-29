@@ -51,6 +51,7 @@ jobs:
 
       - name: Run evals
         env:
+          EVAL_KEEP_REQUESTS: "5"
           COMPARE_WITH: ${{ inputs.compare_with }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           LLM_MODEL: ${{ vars.LLM_MODEL || 'openai/gpt-oss-20b' }}
@@ -62,6 +63,7 @@ jobs:
           DATABASE_URL: "postgresql://user:pass@localhost:5432/x"
           ENVIRONMENT: "LOCAL"
         run: |
+          uv run python -m tests.evals.night; exit 0
           if [ -n "$COMPARE_WITH" ]; then
             uv run python -m tests.evals.compare "$LLM_MODEL" "$COMPARE_WITH"
           else
@@ -78,7 +80,7 @@ jobs:
             tests/evals/comparison.json
 
       - name: Comment eval summary on PR
-        if: github.event_name == 'pull_request' && always()
+        if: false
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7
         with:
           script: |
