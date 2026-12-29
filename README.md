@@ -1,16 +1,17 @@
 # AI News Aggregator
 
-A daily personalized AI news digest. It collects posts from five AI blogs and newsletters and a set of YouTube channels, summarizes them with an LLM, merges stories covered by more than one source, ranks them against your interests, and emails you the top items. A small FastAPI site publishes the archive.
+A daily personalized AI news digest. It collects posts from five AI blogs and newsletters, Hacker News, GitHub Trending and a set of YouTube channels, ranks them against your interests, summarizes the best ones with an LLM, merges stories covered by more than one source, and emails you the top items. A small FastAPI site publishes the archive.
 
 Runs on a **fully free stack**: Groq (`openai/gpt-oss-20b`) + Neon Postgres + GitHub Actions + Gmail SMTP, with the web app hosted on Render free tier.
 
-- **Sources:** Anthropic, OpenAI, Hugging Face, Import AI, Latent Space, and configurable YouTube channels
-- **Pipeline:** scrape → markdown/transcripts → summarize → semantic dedup → rank → email
-- **Model fallback:** if Groq removes or retires the primary model, the next one in the chain is tried
+- **Sources:** Anthropic, OpenAI, Hugging Face, Import AI, Latent Space, popular AI stories on Hacker News, AI repositories on GitHub Trending, and configurable YouTube channels
+- **Pipeline:** scrape → markdown/transcripts → rank → summarize → semantic dedup → email
+- **Model fallback:** if Groq retires the primary model, or its daily limit is used up, the next one in the chain is tried
 - **Failures are visible:** a source that cannot be read is named in the email and on the Actions run page, and a failed step marks the run as failed without stopping the email
 - **Personalized:** ranking uses your interest profile in [app/profiles/user_profile.py](app/profiles/user_profile.py)
 - **Public archive site:** FastAPI + Jinja2 at [app/web/](app/web/), reuses the same DB
-- **No duplicates:** sent items are tracked in the DB, and the same story from two sources is merged using sentence embeddings
+- **No duplicates:** the ranking step spots the same story from two sources before anything is summarized, and sentence embeddings catch what it misses
+- **Summaries that fit the story:** news, tools and research get different points, and a follow-up links to the earlier story it continues
 
 See [project.md](project.md) for the architecture overview and [DEPLOYMENT.md](DEPLOYMENT.md) for the free-tier deployment walkthrough.
 
@@ -40,26 +41,27 @@ It's read-only and reuses the same Neon Postgres database. Deploy it to Render f
 
 ## Summary quality evals
 
-Six fixed articles are summarized and scored by an LLM judge plus deterministic checks for required facts and forbidden terms. Pull requests that change the agents or the digest step run the suite and fail below 55/100.
+28 test articles are summarized, then scored by a different model (`qwen/qwen3.8-27b`) plus fixed checks for required facts and forbidden terms. Pull requests that change the agents or the digest step run the suite and fail below 55/100.
 
-Latest committed report ([tests/evals/latest.json](tests/evals/latest.json), 19 August 2026, `openai/gpt-oss-20b`):
+Latest results, 29 December 2026 ([full comparison](tests/evals/comparison.json)):
 
-| Measure | Result |
-|---|---|
-| Average score | 72.9 / 100 |
-| Lowest and highest case | 24.4 and 94.0 |
-| Faithfulness | 3.5 / 5 |
-| Informativeness | 4.67 / 5 |
-| Concision | 4.67 / 5 |
-| No hype | 4.33 / 5 |
+| Measure | `gpt-oss-20b` (default) | `gpt-oss-120b` |
+|---|---|---|
+| Average score | 92.4 / 100 | 93.1 / 100 |
+| Lowest case | 72.5 | 82.5 |
+| Faithfulness | 4.82 / 5 | 4.64 / 5 |
+| Informativeness | 3.71 / 5 | 3.82 / 5 |
+| Concision | 4.93 / 5 | 4.96 / 5 |
+| No hype | 5 / 5 | 5 / 5 |
 
-The lowest score is an article with almost no content. Six cases catch regressions but do not measure quality in general, and the same model writes and judges the summaries. See [tests/evals/README.md](tests/evals/README.md) for the method.
+The larger model is not clearly better: the difference of 0.7 points has a 95% interval of -1.4 to 3.2. The smaller model's lowest score is a summary that stopped mid-sentence, and the app now asks again when that happens. The articles are written for the test, so real ones may score differently. See [tests/evals/README.md](tests/evals/README.md) for the method.
 
 ## Customize
 
 - **Your interests** — edit `USER_PROFILE` in [app/profiles/user_profile.py](app/profiles/user_profile.py)
 - **YouTube channels** — edit `YOUTUBE_CHANNELS` in [app/config.py](app/config.py)
 - **How many items in the email** — `EMAIL_TOP_N` in `.env`
+- **How picky it is** — `MIN_SCORE` drops weak stories, `MAX_PER_SOURCE` limits each source
 - **Schedule** — `cron:` line in [.github/workflows/daily.yml](.github/workflows/daily.yml)
 - **LLM model / provider** — `LLM_MODEL` and `LLM_MODEL_FALLBACKS` in `.env`. The provider is the first API key found: Groq, then Gemini, then OpenAI
 

@@ -7,6 +7,7 @@ An intelligent news aggregation system that scrapes AI-related content from mult
 This project aggregates AI news from multiple sources:
 - **YouTube Channels**: Scrapes videos and transcripts from configured channels
 - **RSS Feeds**: Monitors Anthropic, OpenAI, Hugging Face, Import AI and Latent Space
+- **Community**: Popular AI stories on Hacker News and AI repositories on GitHub Trending
 - **Processing**: Converts content to markdown, generates summaries, and creates digests
 - **Curation**: Ranks articles by relevance to user profile using LLM
 - **Delivery**: Sends personalized daily email digests
@@ -96,6 +97,8 @@ app/
 │   ├── huggingface.py # Hugging Face blog scraper
 │   ├── importai.py    # Import AI scraper
 │   ├── latentspace.py # Latent Space scraper
+│   ├── hackernews.py  # Hacker News stories about AI
+│   ├── github_trending.py # Trending AI repositories
 │   └── youtube.py     # YouTube channel scraper
 ├── services/          # Processing services
 │   ├── base.py        # Base process service

@@ -74,6 +74,8 @@ Optionally also set repo **Variables** (same settings page, "Variables" tab) to 
 | `LLM_MODEL_FALLBACKS` | `openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b` |
 | `DIGEST_LOOKBACK_HOURS` | `72` |
 | `EMAIL_TOP_N` | `10` |
+| `MIN_SCORE` (0-100, weaker stories are dropped) | `50` |
+| `MAX_PER_SOURCE` (stories from one source per email) | `3` |
 
 ## 6. Initialize the database tables
 

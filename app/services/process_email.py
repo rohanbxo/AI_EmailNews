@@ -4,14 +4,15 @@ from __future__ import annotations
 import logging
 import os
 from html import escape
-from typing import Sequence
+from typing import Optional, Sequence
 
 from ..agent import EmailAgent
 from ..agent.email_agent import EmailContent
-from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_TOP_N
+from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_TOP_N, MAX_PER_SOURCE
 from ..database import Repository, get_session
 from ..links import safe_url
 from ..profiles import USER_PROFILE
+from ..selection import limit_per_source
 from .email import send_email
 
 
@@ -25,6 +26,8 @@ _SOURCE_LABEL = {
     "huggingface": "Hugging Face",
     "importai": "Import AI",
     "latentspace": "Latent Space",
+    "hackernews": "Hacker News",
+    "github": "GitHub Trending",
 }
 
 
@@ -34,6 +37,16 @@ _EMPTY = EmailContent(
     subject="No new AI stories today",
     intro="There were no new stories worth sending since the last email.",
 )
+
+
+def _earlier_html(earlier: Optional[dict]) -> str:
+    if not earlier:
+        return ""
+    return (
+        '<p style="margin:8px 0 0;color:#6b7280;font-size:13px;">Earlier, '
+        f'{escape(earlier["sent"])}: <a href="{escape(safe_url(earlier["url"]))}" '
+        f'style="color:#374151;">{escape(earlier["title"])}</a></p>'
+    )
 
 
 def _render_html(
@@ -55,7 +68,7 @@ def _render_html(
               </a>
               <p style="margin:8px 0 0;color:#374151;font-size:14px;line-height:1.5;">
                 {escape(it['summary'])}
-              </p>
+              </p>{_earlier_html(it.get("earlier"))}
             </div>
             """
         )
@@ -100,6 +113,9 @@ def _render_text(
         lines.append(f"[{_SOURCE_LABEL.get(it['source_type'], it['source_type'])}] {it['title']}")
         lines.append(safe_url(it["url"]))
         lines.append(it["summary"])
+        if it.get("earlier"):
+            e = it["earlier"]
+            lines.append(f"Earlier, {e['sent']}: {e['title']} {safe_url(e['url'])}")
         lines.append("")
     if videos:
         lines.append(_VIDEOS_NOTE)
@@ -141,7 +157,8 @@ def run(
                 )
             return 0
 
-        top = digests[:EMAIL_TOP_N]
+        top = limit_per_source(digests, lambda d: d.source_type, MAX_PER_SOURCE)[:EMAIL_TOP_N]
+        earlier = {d.id: repo.earlier_story(d) for d in top}
         items = [
             {
                 "id": d.id,
@@ -149,6 +166,12 @@ def run(
                 "title": d.title,
                 "url": d.url,
                 "summary": d.summary,
+                "earlier": earlier[d.id]
+                and {
+                    "title": earlier[d.id].title,
+                    "url": earlier[d.id].url,
+                    "sent": f"{earlier[d.id].sent_at:%d %b}",
+                },
             }
             for d in top
         ]

@@ -11,6 +11,8 @@ from .config import DIGEST_LOOKBACK_HOURS
 from .database import Repository, get_session
 from .scrapers import (
     AnthropicScraper,
+    GitHubTrendingScraper,
+    HackerNewsScraper,
     HuggingFaceScraper,
     ImportAIScraper,
     LatentSpaceScraper,
@@ -67,7 +69,9 @@ def _make_save_blog(source: str):
                     "raw_html": a.raw_html,
                 }
             )
-        return repo.bulk_create_blog_articles(rows)
+        # Hacker News often links to a post that its own source already gave us.
+        known = repo.known_article_urls([r["url"] for r in rows])
+        return repo.bulk_create_blog_articles([r for r in rows if r["url"] not in known])
 
     return _save
 
@@ -95,6 +99,8 @@ SCRAPER_REGISTRY: List[Tuple[str, object, Callable]] = [
     ("huggingface", HuggingFaceScraper(), _make_save_blog("huggingface")),
     ("importai", ImportAIScraper(), _make_save_blog("importai")),
     ("latentspace", LatentSpaceScraper(), _make_save_blog("latentspace")),
+    ("hackernews", HackerNewsScraper(), _make_save_blog("hackernews")),
+    ("github", GitHubTrendingScraper(), _make_save_blog("github")),
     ("youtube", YouTubeScraper(), _save_youtube),
 ]
 

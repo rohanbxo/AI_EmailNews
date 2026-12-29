@@ -32,7 +32,7 @@ def html_to_markdown(html: Optional[str]) -> Optional[str]:
         return None
     soup = BeautifulSoup(html, "html.parser")
     # Drop scripts/styles/nav/footers to keep the markdown body focused.
-    for tag in soup(["script", "style", "noscript", "nav", "footer", "header", "form"]):
+    for tag in soup(["script", "style", "noscript", "nav", "footer", "header", "form", "img", "svg"]):
         tag.decompose()
 
     # Prefer <article>, then <main>, then <body>.

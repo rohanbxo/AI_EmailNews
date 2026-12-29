@@ -1,13 +1,13 @@
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Iterable, List, Optional
+from typing import Iterable, List, Optional, Set
 
 from sqlalchemy import String, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_MAX_AGE_DAYS
+from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_MAX_AGE_DAYS, MIN_SCORE
 from .models import AnthropicArticle, BlogArticle, Digest, OpenAIArticle, YouTubeVideo
 
 
@@ -83,6 +83,13 @@ class Repository:
 
     def bulk_create_blog_articles(self, rows: List[dict]) -> int:
         return self._bulk_insert_ignore(BlogArticle, rows, ["url"])
+
+    def known_article_urls(self, urls: List[str]) -> Set[str]:
+        """Which of these are already stored as Anthropic or OpenAI articles."""
+        known: Set[str] = set()
+        for model in (AnthropicArticle, OpenAIArticle):
+            known.update(self.session.scalars(select(model.url).where(model.url.in_(urls))))
+        return known
 
     # -- Fetchers for processors ---------------------------------------------
 
@@ -203,6 +210,31 @@ class Repository:
         )
         return list(self.session.scalars(stmt))
 
+    def update_item(self, model, row_id: int, **values) -> None:
+        self.session.execute(update(model).where(model.id == row_id).values(**values))
+
+    def recently_sent(self, limit: int) -> List[Digest]:
+        stmt = (
+            select(Digest)
+            .where(Digest.sent_at.is_not(None))
+            .where(Digest.dup_of_id.is_(None))
+            .order_by(Digest.sent_at.desc(), Digest.id.desc())
+            .limit(limit)
+        )
+        return list(self.session.scalars(stmt))
+
+    def earlier_story(self, digest: Digest) -> Optional[Digest]:
+        """The sent digest that this one continues, if any."""
+        item = (
+            digest.blog_article
+            or digest.anthropic_article
+            or digest.openai_article
+            or digest.youtube_video
+        )
+        if item is None or item.follows_id is None:
+            return None
+        return self.session.get(Digest, item.follows_id)
+
     def create_digest(self, **kwargs) -> Digest:
         digest = Digest(**kwargs)
         self.session.add(digest)
@@ -220,6 +252,9 @@ class Repository:
         was picked up by a late run still gets its turn. `max_age_days` is the
         limit on the story's own age.
 
+        Leaves out stories scored below MIN_SCORE. Unranked ones stay in, so a
+        failed ranking doesn't empty the email.
+
         Excludes near-duplicates (dup_of_id IS NOT NULL) — those are handled
         by ProcessDedup and surfaced under their canonical on the website.
         """
@@ -229,6 +264,7 @@ class Repository:
             .where(Digest.sent_at.is_(None))
             .where(Digest.dup_of_id.is_(None))
             .where(func.trim(Digest.summary) != "")
+            .where(or_(Digest.score.is_(None), Digest.score >= MIN_SCORE))
             .where(Digest.created_at >= now - timedelta(hours=hours))
             .where(
                 (Digest.published_at.is_(None))

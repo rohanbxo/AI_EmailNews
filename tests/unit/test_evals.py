@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.agent import base as agent_base
+from app.agent.curator_agent import KINDS
 from app.agent.digest_agent import DigestAgent
 from tests.evals import compare as compare_module
 from tests.evals import run_evals as run_evals_module
@@ -59,6 +60,7 @@ def test_cases_are_well_formed():
     assert len({c["id"] for c in cases}) == 28
     for case in cases:
         assert case.get("decline") in (None, "may", "must"), case["id"]
+        assert case["kind"] in KINDS, case["id"]
         if case.get("decline") == "must":
             continue
         assert case["required_facts"], case["id"]
@@ -142,7 +144,9 @@ def test_requests_are_kept_for_the_daily_run():
 
 
 def test_a_run_that_will_not_fit_stops_after_one_article(monkeypatch):
-    fake = FakeGroq(lambda *_: json.dumps(GOOD), left=60)
+    fake = FakeGroq(
+        lambda model, _: json.dumps(GOOD) if model == JUDGE_MODEL else "A summary.", left=60
+    )
     monkeypatch.setattr(run_evals_module, "paced_client", lambda: paced(fake)[0])
     with pytest.raises(DailyLimitNear):
         run_evals_module.run_evals()

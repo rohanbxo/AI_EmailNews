@@ -38,6 +38,7 @@ you find real-world failures. Format:
   "id": "unique-slug",
   "purpose": "what regression this case is designed to catch",
   "source": "Anthropic blog",
+  "kind": "news, tool or research, as the ranking step would say",
   "title": "...",
   "body": "the article body — long enough that summarization is non-trivial",
   "required_facts": ["term", "A OR B (either is fine)", ...],
@@ -93,6 +94,10 @@ Or run the **Summary quality evals** workflow by hand and fill in
 `compare_with`. Both models summarize the same articles and the same judge
 grades them. The candidate only counts as better when the 95% interval of the
 difference is above zero.
+
+Result on 29 December 2026 ([comparison.json](comparison.json)): `gpt-oss-20b`
+scored 92.4 and `gpt-oss-120b` 93.1. The difference of 0.7 has an interval of
+-1.4 to 3.2, so the default stays `gpt-oss-20b`.
 
 ## Cost and limits
 

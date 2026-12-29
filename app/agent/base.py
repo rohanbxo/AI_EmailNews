@@ -15,7 +15,7 @@ Model resolution:
   We support a fallback chain: LLM_MODEL is tried first, then each entry in
   LLM_MODEL_FALLBACKS (comma-separated). The first model that works is
   cached for the rest of the run and logged loudly so ops can update the
-  primary.
+  primary. A model that is over its daily limit is passed over the same way.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import logging
 import os
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar
 
-from openai import APIStatusError, BadRequestError, NotFoundError, OpenAI
+from openai import APIStatusError, BadRequestError, NotFoundError, OpenAI, RateLimitError
 from tenacity import (
     retry,
     retry_if_not_exception_type,
@@ -118,7 +118,7 @@ class BaseAgent:
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(min=1, max=8),
-        retry=retry_if_not_exception_type(ModelsExhausted),
+        retry=retry_if_not_exception_type((ModelsExhausted, RateLimitError)),
         reraise=True,
     )
     def _chat(
@@ -158,6 +158,12 @@ class BaseAgent:
                 log.warning("Model '%s' is not available (%s). Trying the next one.", model_name, e)
                 last_exc = e
                 continue
+            except RateLimitError as e:
+                # The client has already waited and retried, so this is the daily
+                # limit. Each model has its own.
+                log.warning("Model '%s' is over its limit. Trying the next one.", model_name)
+                last_exc = e
+                continue
             if not self.pinned_model:
                 _active_model = model_name
             text = (resp.choices[0].message.content or "").strip()
@@ -165,17 +171,20 @@ class BaseAgent:
                 raise ValueError(f"Model '{model_name}' returned a blank reply")
             return parse(text)
 
+        if isinstance(last_exc, RateLimitError):
+            raise last_exc
         raise ModelsExhausted(
             f"All models exhausted. Tried: {candidates}. "
             f"Update LLM_MODEL / LLM_MODEL_FALLBACKS (see https://console.groq.com/docs/models)."
         ) from last_exc
 
-    def complete(self, user_prompt: str) -> str:
+    def complete(self, user_prompt: str, parse: Callable[[str], T] = str) -> T:
         return self._chat(
             [
                 {"role": "system", "content": self.system_prompt},
                 {"role": "user", "content": user_prompt},
-            ]
+            ],
+            parse=parse,
         )
 
     def complete_json(self, user_prompt: str) -> dict:

@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -6,8 +7,11 @@ import requests
 from app.config import YouTubeChannel
 from app.scrapers import anthropic, base
 from app.scrapers.anthropic import AnthropicScraper, parse_news_page
+from app.scrapers.github_trending import GitHubTrendingScraper
+from app.scrapers.hackernews import HackerNewsScraper
 from app.scrapers.openai import OpenAIScraper
 from app.scrapers.youtube import YouTubeScraper
+from app.topics import is_about_ai
 
 
 def respond(monkeypatch, pages):
@@ -131,3 +135,75 @@ def test_connection_error_becomes_a_source_error(monkeypatch):
     monkeypatch.setattr(requests, "get", boom)
     with pytest.raises(base.SourceError):
         base.fetch_feed("https://x.test")
+
+
+def hn(**kw):
+    return {"objectID": "7", "author": "a", "created_at_i": int(NOW.timestamp()), **kw}
+
+
+def test_hacker_news_keeps_readable_ai_stories(monkeypatch):
+    hits = [
+        hn(title="New open-weights LLM", url="https://blog.test/llm"),
+        hn(title="Ask HN: Is anyone fine-tuning?", story_text="<p>I tried it.</p>"),
+        hn(title="My garden shed", url="https://blog.test/shed"),
+        hn(title="AI paper", url="https://gone.test/paper"),
+        hn(title="AI talk", url="https://www.youtube.com/watch?v=1"),
+        hn(title="AI trick", url="javascript:alert(1)"),
+    ]
+    respond(
+        monkeypatch,
+        {"algolia": json.dumps({"hits": hits}), "blog.test": "<p>body</p>", "gone.test": 404},
+    )
+    scraper = HackerNewsScraper()
+    articles = scraper.get_articles()
+    assert [(a.url, a.raw_html) for a in articles] == [
+        ("https://blog.test/llm", "<p>body</p>"),
+        ("https://news.ycombinator.com/item?id=7", "<p>I tried it.</p>"),
+    ]
+    assert articles[0].published_at == NOW
+    assert scraper.failures == []
+
+
+@pytest.mark.parametrize("page", [503, "not json", "{}"])
+def test_hacker_news_failure_is_reported(monkeypatch, page):
+    respond(monkeypatch, {"algolia": page})
+    scraper = HackerNewsScraper()
+    assert scraper.get_articles() == []
+    assert len(scraper.failures) == 1
+
+
+def trending(*repos):
+    return "".join(
+        f'<article class="Box-row"><h2><a href="/{name}"> x / y </a></h2><p> {about} </p></article>'
+        for name, about in repos
+    )
+
+
+def test_github_trending_keeps_ai_repositories(monkeypatch):
+    respond(
+        monkeypatch,
+        {
+            "/trending": trending(("o/agent", "Run LLM agents"), ("o/todo", "A to-do list")),
+            "o/agent": "<article>readme</article>",
+        },
+    )
+    scraper = GitHubTrendingScraper()
+    (repo,) = scraper.get_articles()
+    assert (repo.url, repo.title) == ("https://github.com/o/agent", "o/agent: Run LLM agents")
+    assert repo.raw_html == "<article>readme</article>"
+    assert scraper.failures == []
+
+
+@pytest.mark.parametrize("page", [429, "<html>new layout</html>"])
+def test_github_trending_failure_is_reported(monkeypatch, page):
+    respond(monkeypatch, {"/trending": page})
+    scraper = GitHubTrendingScraper()
+    assert scraper.get_articles() == []
+    assert len(scraper.failures) == 1
+
+
+def test_topic_check():
+    for title in ("Why AI fails", "GPT-6 is out", "Fine-tuning at home", "awesome-mcp: MCP servers"):
+        assert is_about_ai(title), title
+    for title in ("I said it again", "Rail transport in Japan", "HTML tips", "User agent strings"):
+        assert not is_about_ai(title), title

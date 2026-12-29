@@ -7,13 +7,16 @@ from sqlalchemy.exc import IntegrityError
 
 from app import daily_runner, runner
 from app.agent import embedding_agent
+from app.agent.curator_agent import ScoredItem
 from app.agent.digest_agent import DigestResult, NotEnoughContent
 from app.agent.email_agent import DEFAULT_SUBJECT
 from app.database import Digest, Repository, get_session
 from app.database import engine
 from app.database import migrate as migrations
 from app.database.models import BlogArticle, OpenAIArticle, YouTubeVideo
+from app.scrapers import Article
 from app.services import process_dedup, process_digest, process_email
+from app.services.process_anthropic import html_to_markdown
 from app.services.process_dedup import ProcessDedup
 from app.services.process_digest import ProcessDigest
 
@@ -116,7 +119,7 @@ class FlakyAgent:
     def __init__(self, bad=()):
         self.bad = bad
 
-    def summarize(self, *, title, body, source):
+    def summarize(self, *, title, body, source, kind=None):
         if title in self.bad:
             raise ValueError("blank reply")
         return DigestResult(summary=f"about {title}")
@@ -203,6 +206,161 @@ def test_item_the_model_cannot_summarize_is_skipped_not_failed(monkeypatch):
     assert set(digests()) == {"T2"}
 
 
+# -- ranking before summarizing ---------------------------------------------
+
+
+@pytest.fixture
+def ranker(monkeypatch):
+    """Scores items by title from `ranker.scores`, and records what it was asked."""
+
+    class Ranker:
+        scores = {}
+        asked = []
+
+        extra = {}  # title -> other ScoredItem fields
+
+        def rank(self, *, profile_prompt, items, sent=()):
+            Ranker.asked.append([it["title"] for it in items])
+            return [
+                ScoredItem(
+                    it["id"], Ranker.scores[it["title"]], **Ranker.extra.get(it["title"], {})
+                )
+                for it in items
+            ]
+
+    Ranker.asked, Ranker.extra = [], {}
+    monkeypatch.setattr(process_digest, "CuratorAgent", Ranker)
+    return Ranker
+
+
+def test_only_the_best_items_of_each_source_are_summarized(monkeypatch, ranker):
+    ranker.scores = {"T1": 95, "T2": 90, "T3": 85, "T4": 80, "T5": 30, "V": 60}
+    add_articles(1, 2, 3, 4, 5)
+    add_video("V", REAL)
+    assert digest_service(monkeypatch).run() == 4
+    assert {t: d.score for t, d in digests().items()} == {"T1": 95, "T2": 90, "T3": 85, "V": 60}
+
+    # Unsent stories still hold their places, and nothing is ranked twice.
+    assert digest_service(monkeypatch).run() == 0
+    # After the email, the next best gets its turn. The weak one never does.
+    with get_session() as s:
+        Repository(s).mark_digests_sent([d.id for d in digests().values()])
+    assert digest_service(monkeypatch).run() == 1
+    assert "T4" in digests() and "T5" not in digests()
+    assert len(ranker.asked) == 1
+
+
+def test_ranking_failure_still_summarizes(monkeypatch):
+    add_articles(1, 2, 3, 4)  # there is no ranker here, so ranking raises
+    assert digest_service(monkeypatch).run() == 3
+    assert {d.score for d in digests().values()} == {None}
+
+
+def test_declined_item_gives_up_its_place(monkeypatch, ranker):
+    class Declines(FlakyAgent):
+        def summarize(self, *, title, **kw):
+            if title in ("T1", "T2", "T3"):
+                raise NotEnoughContent(title)
+            return super().summarize(title=title, **kw)
+
+    ranker.scores = {"T1": 99, "T2": 98, "T3": 97, "T4": 60}
+    add_articles(1, 2, 3, 4)
+    monkeypatch.setattr(process_digest, "DigestAgent", Declines)
+    assert ProcessDigest().run() == 0
+    assert ProcessDigest().run() == 1
+    assert set(digests()) == {"T4"}
+
+
+def test_copies_are_found_before_summarizing(monkeypatch, ranker):
+    old = add_digest("old", sent_at=NOW)
+    ranker.scores = {"T1": 60, "T2": 90, "T3": 70, "T4": 80}
+    # They are listed newest first: T1 is item 0, T2 is item 1 and so on.
+    ranker.extra = {
+        "T2": {"same_as": 0},
+        "T3": {"same_as": 1},
+        "T4": {"already_sent": old},
+    }
+    with get_session() as s:
+        for n in (1, 2, 3, 4):
+            published = NOW - timedelta(hours=n)
+            s.add(
+                BlogArticle(
+                    source="importai", markdown="m", published_at=published, **article(n)
+                )
+            )
+    assert digest_service(monkeypatch).run() == 1
+    found = digests()
+    assert (found["T2"].summary, found["T2"].score) == ("about T2", 90)
+    for name in ("T1", "T3"):
+        assert (found[name].summary, found[name].dup_of_id) == ("", found["T2"].id)
+    assert found["T4"].dup_of_id == old
+
+    # The later check leaves copies alone, and nothing comes back tomorrow.
+    monkeypatch.setattr(
+        process_dedup.embedding_agent, "embed", lambda texts: np.eye(384, dtype=np.float32)[: len(texts)]
+    )
+    ProcessDedup().run()
+    assert digests()["T1"].dup_of_id == found["T2"].id
+    assert digest_service(monkeypatch).run() == 0
+
+
+def test_kind_reaches_the_summarizer_even_a_day_later(monkeypatch, ranker):
+    kinds = {}
+
+    class Agent(FlakyAgent):
+        def summarize(self, *, title, kind=None, **kw):
+            kinds[title] = kind
+            return super().summarize(title=title, **kw)
+
+    monkeypatch.setattr(process_digest, "DigestAgent", Agent)
+    ranker.scores = {f"T{n}": 100 - n for n in (1, 2, 3, 4)}
+    ranker.extra = {"T4": {"kind": "tool"}}
+    add_articles(1, 2, 3, 4)
+    ProcessDigest().run()
+    with get_session() as s:
+        Repository(s).mark_digests_sent([d.id for d in digests().values()])
+    ProcessDigest().run()
+    assert kinds["T4"] == "tool" and kinds["T1"] is None
+
+
+def test_email_links_to_the_earlier_story(monkeypatch, ranker, outbox):
+    old = add_digest("Old <news>", sent_at=NOW - timedelta(days=2))
+    ranker.scores = {"T1": 90}
+    ranker.extra = {"T1": {"follows": old}}
+    add_articles(1)
+    digest_service(monkeypatch).run()
+    assert process_email.run() == 1
+    assert "Old &lt;news&gt;</a>" in outbox[0]["html"]
+    assert f"Earlier, {NOW - timedelta(days=2):%d %b}: Old <news> https://x.test/" in outbox[0]["text"]
+
+
+def test_community_story_needs_real_text(monkeypatch):
+    with get_session() as s:
+        for name, body in (("bare", "Just a title"), ("full", REAL)):
+            s.add(BlogArticle(source="hackernews", markdown=body, **article(name)))
+    assert digest_service(monkeypatch).run() == 1
+    assert set(digests()) == {"Tfull"}
+
+
+def test_blog_scraper_skips_stories_another_source_has(db):
+    repo = Repository(db)
+    repo.bulk_create_openai_articles([article(1)])
+    scraper = FakeScraper()
+    scraper.get_articles = lambda hours: [Article(**article(1)), Article(**article(2))]
+    assert runner._make_save_blog("hackernews")(scraper, repo, 72) == 1
+
+
+def test_migration_adds_score_to_existing_tables():
+    tables = ("anthropic_articles", "openai_articles", "youtube_videos", "blog_articles")
+    with engine.begin() as conn:
+        for t in tables:
+            conn.execute(text(f"ALTER TABLE {t} DROP COLUMN score, DROP COLUMN kind"))
+    migrations.main()
+    with engine.begin() as conn:
+        for t in tables:
+            conn.execute(text(f"SELECT score, kind, follows_id FROM {t}"))
+
+
 # -- dedup ------------------------------------------------------------------
 
 
@@ -285,6 +443,16 @@ def test_email_still_goes_out_when_the_llm_and_dedup_fail(monkeypatch, outbox):
     assert digests()["story"].sent_at is not None
 
 
+def test_failed_feeds_are_grouped_by_source():
+    failures = [
+        "youtube: B: https://y.test/b: 503",
+        "youtube: A: https://y.test/a: 503",
+        "openai: https://o.test: 404",
+        "github: KeyError",
+    ]
+    assert daily_runner._failed_names(failures) == ["github", "openai", "youtube (B, A)"]
+
+
 def test_run_fails_when_no_item_could_be_summarized(monkeypatch, outbox):
     add_articles(1)
     monkeypatch.setattr(daily_runner, "run_all_scrapers", lambda: [])
@@ -311,8 +479,24 @@ def test_quiet_day_gets_a_short_honest_email(monkeypatch, outbox):
 
 def test_first_run_with_a_wide_window_sends_at_most_top_n(monkeypatch, outbox):
     for i in range(30):
-        add_digest(f"story{i}", score=i, published_at=NOW - timedelta(hours=60))
+        add_digest(
+            f"story{i}",
+            source_type=f"source{i % 6}",
+            score=60 + i,
+            published_at=NOW - timedelta(hours=60),
+        )
     assert process_email.run() == process_email.EMAIL_TOP_N == 10
+
+
+def test_email_drops_weak_stories_and_limits_each_source(outbox):
+    for i in range(5):
+        add_digest(f"busy{i}", score=90 + i)
+    add_digest("quiet", source_type="importai", score=55)
+    add_digest("weak", source_type="github", score=49)
+    add_digest("unranked", source_type="youtube")
+    assert process_email.run() == 5
+    sent = {t for t, d in digests().items() if d.sent_at}
+    assert sent == {"busy4", "busy3", "busy2", "quiet", "unranked"}
 
 
 def test_story_is_recorded_before_sending_and_restored_if_sending_fails(monkeypatch):
@@ -424,3 +608,8 @@ def test_monitor_is_pinged_only_after_a_good_run(monkeypatch, outbox):
     with pytest.raises(RuntimeError):
         daily_runner.run_daily_pipeline()
     assert len(pings) == 1
+
+
+def test_article_text_leaves_out_images():
+    html = '<article><h1>Hi</h1><img alt="badge" src="x.svg"><p>Text</p></article>'
+    assert html_to_markdown(html) == "# Hi\n\nText"
