@@ -10,6 +10,7 @@ from app.agent import embedding_agent
 from app.agent.curator_agent import ScoredItem
 from app.agent.digest_agent import DigestResult, NotEnoughContent
 from app.agent.email_agent import DEFAULT_SUBJECT
+from app.content import STATUS_LABELS
 from app.database import Digest, Repository, get_session
 from app.database import engine
 from app.database import migrate as migrations
@@ -347,16 +348,29 @@ def test_details_reach_the_email(monkeypatch, ranker, outbox):
 
     process_email.run()
     html, plain = outbox[0]["html"], outbox[0]["text"]
-    assert "OpenAI · The maker&#x27;s own claim" in html
+    assert ">OpenAI</span>" in html and ">The maker&#x27;s own claim</span>" in html
     assert "It is &lt;cheaper&gt;." in html and f'href="{talk}"' in html
     assert "Why it matters: It is <cheaper>." in plain
     assert f"What people think: Some doubt it. {talk}" in plain
 
 
+def test_first_story_gets_the_largest_title_and_each_has_a_link(outbox):
+    add_digest("A", score=90)
+    add_digest("B", score=70)
+    process_email.run()
+    html = outbox[0]["html"]
+    assert html.index("font-size:24px") < html.index("font-size:19px")
+    assert html.count("font-size:24px") == 1 and html.count("Read the article</a>") == 2
+
+
+def test_every_status_has_a_colour():
+    assert process_email._STATUS_COLOURS.keys() == STATUS_LABELS.keys()
+
+
 def test_email_leaves_out_missing_details(outbox):
     add_digest("plain")
     process_email.run()
-    for part in ("Why it matters", "What people think", " · "):
+    for part in ("Why it matters", "What people think", "Read the comments", " · ", *STATUS_LABELS.values()):
         assert part not in outbox[0]["html"] + outbox[0]["text"]
 
 
