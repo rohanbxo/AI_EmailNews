@@ -67,6 +67,7 @@ def _make_save_blog(source: str):
                     "published_at": a.published_at,
                     "summary": a.summary,
                     "raw_html": a.raw_html,
+                    "discussion_url": a.discussion_url,
                 }
             )
         # Hacker News often links to a post that its own source already gave us.

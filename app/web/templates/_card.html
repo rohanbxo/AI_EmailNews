@@ -1,7 +1,9 @@
 <article class="card">
-  <div class="tag {{ item.source_type }}">{{ item.source_label }}</div>
+  <div class="tag {{ item.source_type }}">{{ item.source_label }}{% if item.status_label %} · {{ item.status_label }}{% endif %}</div>
   <h3><a href="/digest/{{ item.id }}">{{ item.title }}</a></h3>
   <p>{{ item.summary.strip() or "No summary was saved for this story." }}</p>
+  {% if item.why %}<p style="margin-top:8px;"><b>Why it matters:</b> {{ item.why }}</p>{% endif %}
+  {% if item.opinions %}<p style="margin-top:8px;"><b>What people think:</b> {{ item.opinions }} <a href="{{ item.discussion_url | safe_url }}" target="_blank" rel="noopener">Read the comments</a></p>{% endif %}
   <div class="meta">
     {% if item.score is not none %}<span class="score">Relevance {{ item.score }}/100</span>{% endif %}
     {% if item.published_at %}<span>{{ item.published_at.strftime('%b %d, %Y') }}</span>{% endif %}

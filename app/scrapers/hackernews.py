@@ -6,6 +6,7 @@ from typing import List
 from urllib.parse import urlsplit
 
 import requests
+from bs4 import BeautifulSoup
 
 from ..topics import is_about_ai
 from .base import Article, BaseScraper
@@ -15,7 +16,12 @@ log = logging.getLogger(__name__)
 
 
 API_URL = "https://hn.algolia.com/api/v1/search_by_date"
+ITEM_URL = "https://hacker-news.firebaseio.com/v0/item/{}.json"
+DISCUSSION_URL = "https://news.ycombinator.com/item?id="
 MIN_POINTS = 100
+MAX_COMMENTS = 8
+# Fewer than this say little about what people think.
+MIN_COMMENTS = 3
 # Videos and posts behind a login have no text to read.
 _NO_TEXT_HOSTS = ("youtube.com", "youtu.be", "x.com", "twitter.com")
 
@@ -64,9 +70,11 @@ class HackerNewsScraper(BaseScraper):
                 html = self._fetch_html(url)
             if not html and not text:
                 continue
+            discussion_url = f"{DISCUSSION_URL}{hit['objectID']}"
             out.append(
                 Article(
-                    url=url or f"https://news.ycombinator.com/item?id={hit['objectID']}",
+                    url=url or discussion_url,
+                    discussion_url=discussion_url,
                     title=title,
                     author=hit.get("author"),
                     published_at=datetime.fromtimestamp(hit["created_at_i"], tz=timezone.utc),
@@ -75,3 +83,26 @@ class HackerNewsScraper(BaseScraper):
             )
         log.info("Hacker News: %d of %d popular stories are about AI", len(out), len(hits))
         return out
+
+
+def top_comments(discussion_url: str) -> List[str]:
+    """The comments shown first under a story, as plain text. Empty if there are
+    too few, or if they can't be read: a summary doesn't need them."""
+    try:
+        story = _item(discussion_url.removeprefix(DISCUSSION_URL))
+        found = [_item(i) for i in (story.get("kids") or [])[:MAX_COMMENTS]]
+    except (requests.RequestException, ValueError, AttributeError) as e:
+        log.warning("Could not read the comments on %s: %s", discussion_url, e)
+        return []
+    texts = [
+        BeautifulSoup(c["text"], "html.parser").get_text(" ", strip=True)
+        for c in found
+        if c.get("text") and not c.get("dead") and not c.get("deleted")
+    ]
+    return texts if len(texts) >= MIN_COMMENTS else []
+
+
+def _item(item_id) -> dict:
+    r = requests.get(ITEM_URL.format(item_id), timeout=10)
+    r.raise_for_status()
+    return r.json() or {}

@@ -58,7 +58,7 @@ def score_case(agent: DigestAgent, judge: SummaryJudge, case: dict) -> Optional[
         try:
             summary = agent.summarize(
                 title=case["title"], body=case["body"], source=case["source"], kind=case["kind"]
-            ).summary
+            ).text
         except NotEnoughContent:
             summary = None
         # "must": there is nothing to summarize. "may": either answer is fine.

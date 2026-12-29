@@ -119,7 +119,7 @@ class FlakyAgent:
     def __init__(self, bad=()):
         self.bad = bad
 
-    def summarize(self, *, title, body, source, kind=None):
+    def summarize(self, *, title, body, source, kind=None, comments=()):
         if title in self.bad:
             raise ValueError("blank reply")
         return DigestResult(summary=f"about {title}")
@@ -323,6 +323,43 @@ def test_kind_reaches_the_summarizer_even_a_day_later(monkeypatch, ranker):
     assert kinds["T4"] == "tool" and kinds["T1"] is None
 
 
+def test_details_reach_the_email(monkeypatch, ranker, outbox):
+    asked = {}
+
+    class Agent(FlakyAgent):
+        def summarize(self, *, title, comments=(), **kw):
+            asked[title] = list(comments)
+            return DigestResult("Sum.", why="It is <cheaper>.", status="claim", opinions="Some doubt it.")
+
+    monkeypatch.setattr(process_digest, "DigestAgent", Agent)
+    monkeypatch.setattr(process_digest, "top_comments", lambda url: [f"about {url}"])
+    talk = "https://news.ycombinator.com/item?id=7"
+    ranker.scores = {"T1": 90, "T2": 70, "T3": 80}
+    ranker.extra = {"T2": {"same_as": 0}}  # the discussion belongs to the copy
+    with get_session() as s:
+        s.add(BlogArticle(source="openai", markdown="m", published_at=NOW, **article(1)))
+        s.add(BlogArticle(source="importai", markdown="m", discussion_url=talk,
+                          published_at=NOW - timedelta(hours=1), **article(2)))
+        s.add(BlogArticle(source="importai", markdown="m",
+                          published_at=NOW - timedelta(hours=2), **article(3)))
+    assert ProcessDigest().run() == 2
+    assert asked == {"T1": [f"about {talk}"], "T3": []}
+
+    process_email.run()
+    html, plain = outbox[0]["html"], outbox[0]["text"]
+    assert "OpenAI · The maker&#x27;s own claim" in html
+    assert "It is &lt;cheaper&gt;." in html and f'href="{talk}"' in html
+    assert "Why it matters: It is <cheaper>." in plain
+    assert f"What people think: Some doubt it. {talk}" in plain
+
+
+def test_email_leaves_out_missing_details(outbox):
+    add_digest("plain")
+    process_email.run()
+    for part in ("Why it matters", "What people think", " · "):
+        assert part not in outbox[0]["html"] + outbox[0]["text"]
+
+
 def test_email_links_to_the_earlier_story(monkeypatch, ranker, outbox):
     old = add_digest("Old <news>", sent_at=NOW - timedelta(days=2))
     ranker.scores = {"T1": 90}
@@ -359,6 +396,16 @@ def test_migration_adds_score_to_existing_tables():
     with engine.begin() as conn:
         for t in tables:
             conn.execute(text(f"SELECT score, kind, follows_id FROM {t}"))
+
+
+def test_site_migrates_only_when_a_column_is_missing(monkeypatch):
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE digests DROP COLUMN why"))
+    migrations.run_if_needed()
+    with engine.begin() as conn:
+        conn.execute(text("SELECT why FROM digests"))
+    monkeypatch.setattr(migrations, "main", lambda: pytest.fail("nothing to add"))
+    migrations.run_if_needed()
 
 
 # -- dedup ------------------------------------------------------------------

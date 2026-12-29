@@ -9,6 +9,7 @@ from typing import Optional, Sequence
 from ..agent import EmailAgent
 from ..agent.email_agent import EmailContent
 from ..config import DIGEST_LOOKBACK_HOURS, EMAIL_TOP_N, MAX_PER_SOURCE
+from ..content import STATUS_LABELS
 from ..database import Repository, get_session
 from ..links import safe_url
 from ..profiles import USER_PROFILE
@@ -39,6 +40,27 @@ _EMPTY = EmailContent(
 )
 
 
+def _tag(item: dict) -> str:
+    """"Hacker News", or "Hacker News · Unconfirmed"."""
+    source = _SOURCE_LABEL.get(item["source_type"], item["source_type"])
+    status = STATUS_LABELS.get(item.get("status"))
+    return f"{source} · {status}" if status else source
+
+
+def _extras_html(item: dict) -> str:
+    style = "margin:8px 0 0;color:#374151;font-size:14px;line-height:1.5;"
+    out = ""
+    if item.get("why"):
+        out += f'<p style="{style}"><b>Why it matters:</b> {escape(item["why"])}</p>'
+    if item.get("opinions"):
+        url = escape(safe_url(item["discussion_url"]))
+        out += (
+            f'<p style="{style}"><b>What people think:</b> {escape(item["opinions"])} '
+            f'<a href="{url}" style="color:#6b7280;">Read the comments</a></p>'
+        )
+    return out
+
+
 def _earlier_html(earlier: Optional[dict]) -> str:
     if not earlier:
         return ""
@@ -60,7 +82,7 @@ def _render_html(
                         border-radius:8px;background:#fff;">
               <div style="font-size:12px;color:#6b7280;text-transform:uppercase;
                           letter-spacing:.06em;margin-bottom:4px;">
-                {escape(_SOURCE_LABEL.get(it['source_type'], it['source_type']))}
+                {escape(_tag(it))}
               </div>
               <a href="{escape(safe_url(it['url']))}"
                  style="color:#111827;text-decoration:none;font-size:17px;font-weight:600;">
@@ -68,7 +90,7 @@ def _render_html(
               </a>
               <p style="margin:8px 0 0;color:#374151;font-size:14px;line-height:1.5;">
                 {escape(it['summary'])}
-              </p>{_earlier_html(it.get("earlier"))}
+              </p>{_extras_html(it)}{_earlier_html(it.get("earlier"))}
             </div>
             """
         )
@@ -110,9 +132,13 @@ def _render_text(
 ) -> str:
     lines = [intro, ""]
     for it in items:
-        lines.append(f"[{_SOURCE_LABEL.get(it['source_type'], it['source_type'])}] {it['title']}")
+        lines.append(f"[{_tag(it)}] {it['title']}")
         lines.append(safe_url(it["url"]))
         lines.append(it["summary"])
+        if it.get("why"):
+            lines.append(f"Why it matters: {it['why']}")
+        if it.get("opinions"):
+            lines.append(f"What people think: {it['opinions']} {safe_url(it['discussion_url'])}")
         if it.get("earlier"):
             e = it["earlier"]
             lines.append(f"Earlier, {e['sent']}: {e['title']} {safe_url(e['url'])}")
@@ -166,6 +192,10 @@ def run(
                 "title": d.title,
                 "url": d.url,
                 "summary": d.summary,
+                "why": d.why,
+                "status": d.status,
+                "opinions": d.opinions,
+                "discussion_url": d.discussion_url,
                 "earlier": earlier[d.id]
                 and {
                     "title": earlier[d.id].title,

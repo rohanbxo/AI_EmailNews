@@ -9,6 +9,14 @@ import re
 from typing import Iterable, List, Optional, Set
 
 # About two sentences. With less, there is nothing to say beyond the title.
+# How sure a story is, for the email and the site. Most stories have no label.
+STATUS_LABELS = {
+    "announced": "Announced, not out yet",
+    "unconfirmed": "Unconfirmed",
+    "claim": "The maker's own claim",
+    "released": "Out now",
+}
+
 MIN_WORDS = 25
 
 _URL = re.compile(r"(https?://|www\.)\S+", re.I)

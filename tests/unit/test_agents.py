@@ -161,6 +161,47 @@ def test_a_summary_cut_off_mid_sentence_is_asked_again():
     assert got.summary == "Northlight released two models."
 
 
+ARTICLE = "Quill now runs on one graphics card, so a small team can host it. The price is 2 dollars."
+
+
+def details(reply, comments=("a", "b", "c")):
+    agent = DigestAgent(FakeClient(reply))
+    return agent.summarize(title="t", body=ARTICLE, source="s", comments=comments)
+
+
+def test_details_are_split_from_the_summary():
+    got = details(
+        "Quill is out.\n\nWHY: Small teams can host it themselves.\n"
+        "PROOF: \u201cso a small team can host it\u201d\n**STATUS:** Released\n"
+        "PEOPLE: Commenters like the price, but some doubt the speed."
+    )
+    assert got.summary == "Quill is out."
+    assert got.why == "Small teams can host it themselves."
+    assert got.status == "released"
+    assert got.opinions == "Commenters like the price, but some doubt the speed."
+
+
+@pytest.mark.parametrize(
+    "proof", ["NONE", "", "host it", "so every small team can host it for free"]
+)
+def test_a_reason_without_a_real_quote_is_dropped(proof):
+    got = details(f"Quill is out.\nWHY: It saves money.\nPROOF: {proof}\nSTATUS: none")
+    assert (got.summary, got.why, got.status) == ("Quill is out.", None, None)
+
+
+def test_empty_cut_off_or_unasked_details_are_dropped():
+    proof = "PROOF: so a small team can host it"
+    got = details(f"Quill is out.\nWHY: NONE.\n{proof}\nSTATUS: maybe\nPEOPLE: Commenters say that")
+    assert (got.why, got.status, got.opinions) == (None, None, None)
+    assert details("Quill is out.\nPEOPLE: Commenters like it.", comments=()).opinions is None
+    assert details("Quill is out.\nPEOPLE: Commenters say go to https://x.test now.").opinions is None
+
+
+def test_details_do_not_rescue_a_story_without_content():
+    with pytest.raises(NotEnoughContent):
+        details("NO_CONTENT\nWHY: NONE\nPROOF: NONE\nSTATUS: none")
+
+
 def test_a_copy_is_found_in_a_later_batch():
     items = [{**ITEMS[0], "id": i} for i in range(11)]
     first = json.dumps({"items": [{"id": i, "score": 60} for i in range(10)]})

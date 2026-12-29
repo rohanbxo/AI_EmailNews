@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 
-from .connection import ENVIRONMENT, engine
+from .connection import ENVIRONMENT, Base, engine
 
 
 log = logging.getLogger(__name__)
@@ -44,6 +44,17 @@ MIGRATIONS = [
         for table in ("anthropic_articles", "openai_articles", "youtube_videos", "blog_articles")
         for column in ("score INTEGER", "kind VARCHAR(16)", "follows_id INTEGER")
     ),
+    # 2026-12-29: more about each story than its summary.
+    "ALTER TABLE blog_articles ADD COLUMN IF NOT EXISTS discussion_url VARCHAR(1024)",
+    *(
+        f"ALTER TABLE digests ADD COLUMN IF NOT EXISTS {column}"
+        for column in (
+            "why TEXT",
+            "status VARCHAR(16)",
+            "opinions TEXT",
+            "discussion_url VARCHAR(1024)",
+        )
+    ),
 ]
 
 # 2026-12-28: one digest per source row. (index name, digests column)
@@ -66,6 +77,18 @@ def _add_unique_indexes() -> None:
                 )
         except IntegrityError:
             log.warning("Index %s not added: some digests share the same %s", name, column)
+
+
+def run_if_needed() -> None:
+    """Migrate only if a column is missing. The site calls this when it starts,
+    because a new version goes live before the next daily run."""
+    existing = inspect(engine)
+    for table in Base.metadata.sorted_tables:
+        if not existing.has_table(table.name):
+            continue
+        if {c.name for c in table.c} - {c["name"] for c in existing.get_columns(table.name)}:
+            main()
+            return
 
 
 def main() -> None:
