@@ -23,7 +23,7 @@ try:
         scores.append(s) if s else failed.append(c["id"])
         print("CHECK CASE", c["id"], s and (s.total, s.faithfulness, s.summary_text, s.notes))
 except R.DailyLimitNear as e:
-    print("CHECK stop", e)
+    print("CHECK stop", e, client.remaining)
 print("RESULT " + json.dumps(R._build_report(scores, started, failed, M)))
 n = 0
 for a in HackerNewsScraper().get_articles(hours=72):
