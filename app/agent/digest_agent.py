@@ -118,7 +118,7 @@ _MAX_COMMENT = 500
 class DigestAgent(BaseAgent):
     system_prompt = (
         "You summarize AI/ML news for a technical reader who skims on a phone. "
-        "Write 1 to 3 short sentences, at most 50 words in total, in plain text. "
+        "Write 2 or 3 short sentences, at most 60 words in total, in plain text. "
         "Give the points asked for, as far as the content covers them. "
         "Include a number only when it is the point of the story, two at most, and "
         "say what it measures. Leave out setup details such as commands, settings, "
