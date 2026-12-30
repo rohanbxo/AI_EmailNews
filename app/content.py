@@ -8,6 +8,13 @@ from __future__ import annotations
 import re
 from typing import Iterable, List, Optional, Set
 
+# How sure a story is, for the email and the site. Most stories have no label.
+STATUS_LABELS = {
+    "announced": "Announced, not out yet",
+    "unconfirmed": "Unconfirmed",
+    "released": "Out now",
+}
+
 # About two sentences. With less, there is nothing to say beyond the title.
 MIN_WORDS = 25
 

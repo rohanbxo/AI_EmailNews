@@ -65,6 +65,7 @@ class Article(BaseModel):
     published_at: Optional[datetime] = None
     summary: Optional[str] = None
     raw_html: Optional[str] = None
+    discussion_url: Optional[str] = None  # where readers comment on it
 
     model_config = {"arbitrary_types_allowed": True}
 

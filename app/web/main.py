@@ -6,16 +6,20 @@ Routes:
   GET /digest/{id} — full single-digest page (deep-link from email or archive)
   GET /evals       — latest summary-quality eval report (LLM-as-judge)
 
-Reuses the same Neon Postgres DB as the cron pipeline. Read-only.
+Reuses the same Neon Postgres DB as the cron pipeline. It only reads,
+apart from adding columns that a new version needs.
 """
 from __future__ import annotations
 
 import json
+import logging
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
@@ -24,7 +28,8 @@ from sqlalchemy.orm import selectinload
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..config import EMAIL_TOP_N
-from ..database import Digest, get_session
+from ..content import STATUS_LABELS
+from ..database import Digest, get_session, migrate
 from ..links import safe_url
 from ..profiles import USER_PROFILE
 
@@ -33,7 +38,20 @@ BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 templates.env.filters["safe_url"] = safe_url
 
+log = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    try:
+        await run_in_threadpool(migrate.run_if_needed)
+    except Exception:  # noqa: BLE001
+        log.exception("Could not check the database for missing columns")
+    yield
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="AI News Digest Archive",
     description="Personalized AI news, delivered daily.",
     docs_url=None,
@@ -109,6 +127,9 @@ def _serialize(d: Digest, *, include_dups: bool = False) -> dict:
         "title": d.title,
         "url": d.url,
         "summary": d.summary,
+        "status_label": STATUS_LABELS.get(d.status),
+        "opinions": d.opinions,
+        "discussion_url": d.discussion_url,
         "score": d.score,
         "published_at": d.published_at,
         "sent_at": d.sent_at,

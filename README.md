@@ -12,6 +12,8 @@ Runs on a **fully free stack**: Groq (`openai/gpt-oss-20b`) + Neon Postgres + Gi
 - **Public archive site:** FastAPI + Jinja2 at [app/web/](app/web/), reuses the same DB
 - **No duplicates:** the ranking step spots the same story from two sources before anything is summarized, and sentence embeddings catch what it misses
 - **Summaries that fit the story:** news, tools and research get different points, and a follow-up links to the earlier story it continues
+- **Out now or only a rumor:** a label says when something can be used today, is only announced or is unconfirmed
+- **What people think:** one line on the Hacker News comments, with a link to them
 
 See [project.md](project.md) for the architecture overview and [DEPLOYMENT.md](DEPLOYMENT.md) for the free-tier deployment walkthrough.
 
@@ -54,7 +56,7 @@ Latest results, 29 December 2026 ([full comparison](tests/evals/comparison.json)
 | Concision | 4.93 / 5 | 4.96 / 5 |
 | No hype | 5 / 5 | 5 / 5 |
 
-The larger model is not clearly better: the difference of 0.7 points has a 95% interval of -1.4 to 3.2. The smaller model's lowest score is a summary that stopped mid-sentence, and the app now asks again when that happens. The articles are written for the test, so real ones may score differently. See [tests/evals/README.md](tests/evals/README.md) for the method.
+The larger model is not clearly better: the difference of 0.7 points has a 95% interval of -1.4 to 3.2. The smaller model's lowest score is a summary that stopped mid-sentence, and the app now asks again when that happens. Since labels were added on 30 December, the default model scores 92.2, with 4.61 for faithfulness, and got 22 of 24 labels right. Both misses were a missing label. The articles are written for the test, so real ones may score differently. See [tests/evals/README.md](tests/evals/README.md) for the method.
 
 ## Customize
 

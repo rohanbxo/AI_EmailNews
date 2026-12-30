@@ -8,7 +8,7 @@ from app.config import YouTubeChannel
 from app.scrapers import anthropic, base
 from app.scrapers.anthropic import AnthropicScraper, parse_news_page
 from app.scrapers.github_trending import GitHubTrendingScraper
-from app.scrapers.hackernews import HackerNewsScraper
+from app.scrapers.hackernews import HackerNewsScraper, top_comments
 from app.scrapers.openai import OpenAIScraper
 from app.scrapers.youtube import YouTubeScraper
 from app.topics import is_about_ai
@@ -161,7 +161,27 @@ def test_hacker_news_keeps_readable_ai_stories(monkeypatch):
         ("https://news.ycombinator.com/item?id=7", "<p>I tried it.</p>"),
     ]
     assert articles[0].published_at == NOW
+    assert {a.discussion_url for a in articles} == {"https://news.ycombinator.com/item?id=7"}
     assert scraper.failures == []
+
+
+def test_top_comments_are_plain_text(monkeypatch):
+    talk = "https://news.ycombinator.com/item?id=7"
+    pages = {
+        "/7.json": json.dumps({"kids": [1, 2, 3, 4, 5]}),
+        "/1.json": json.dumps({"text": "Too <i>slow</i>.<p>Really &amp; truly"}),
+        "/2.json": json.dumps({"text": "Fast"}),
+        "/3.json": json.dumps({"text": "spam", "dead": True}),
+        "/4.json": "null",
+        "/5.json": json.dumps({"text": "Cheap"}),
+    }
+    respond(monkeypatch, pages)
+    assert top_comments(talk) == ["Too slow . Really & truly", "Fast", "Cheap"]
+    # Two comments are too few to say what people think.
+    respond(monkeypatch, {**pages, "/5.json": "null"})
+    assert top_comments(talk) == []
+    respond(monkeypatch, {"/7.json": 503})
+    assert top_comments(talk) == []
 
 
 @pytest.mark.parametrize("page", [503, "not json", "{}"])

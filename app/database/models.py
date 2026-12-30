@@ -110,6 +110,7 @@ class BlogArticle(Base, _TimestampMixin, _ScoredMixin):
     summary = Column(Text)
     raw_html = Column(Text)
     markdown = Column(Text)
+    discussion_url = Column(String(1024))  # where readers comment on it
 
     digest = relationship("Digest", back_populates="blog_article", uselist=False)
 
@@ -129,6 +130,9 @@ class Digest(Base, _TimestampMixin):
     title = Column(String(512), nullable=False)
     url = Column(String(1024), nullable=False)
     summary = Column(Text, nullable=False)
+    status = Column(String(16))  # see content.STATUS_LABELS
+    opinions = Column(Text)  # what commenters at discussion_url think
+    discussion_url = Column(String(1024))
     score = Column(Integer)  # curator score 0-100
     sent_at = Column(DateTime(timezone=True))
     published_at = Column(DateTime(timezone=True))

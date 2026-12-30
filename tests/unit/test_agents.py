@@ -161,6 +161,61 @@ def test_a_summary_cut_off_mid_sentence_is_asked_again():
     assert got.summary == "Northlight released two models."
 
 
+ARTICLE = (
+    "Quill now runs on one graphics card, so a small team can host it. The price is 2 dollars. "
+    "Average waiting time fell from 11 minutes to 8 minutes."
+)
+
+
+def details(reply, comments=("a", "b", "c")):
+    agent = DigestAgent(FakeClient(reply))
+    return agent.summarize(title="t", body=ARTICLE, source="s", comments=comments)
+
+
+def test_details_are_split_from_the_summary():
+    got = details(
+        "Quill is out.\n\n**STATUS:** Released\n"
+        "PEOPLE: Commenters like the price, but some doubt the speed."
+    )
+    assert got.summary == "Quill is out."
+    assert got.status == "released"
+    assert got.opinions == "Commenters like the price, but some doubt the speed."
+
+
+@pytest.mark.parametrize(
+    "proof, status",
+    [
+        ("\u201cso a small team can host it\u201d", "announced"),
+        ("NONE", None),
+        ("", None),
+        ("host it", None),  # too short to mean something
+        ("so every small team can host it for free", None),  # not in the article
+    ],
+)
+def test_announced_needs_a_real_quote(proof, status):
+    got = details(f"STATUS: announced\nPROOF: {proof}\nSUMMARY: Quill is out.")
+    assert (got.summary, got.status) == ("Quill is out.", status)
+
+
+def test_labelled_summary_can_come_last():
+    got = details("STATUS: other\nPROOF: NONE\nPEOPLE: NONE\n**SUMMARY:** Quill is out.\nIt is small.")
+    assert (got.summary, got.status, got.opinions) == ("Quill is out. It is small.", None, None)
+    with pytest.raises(NotEnoughContent):
+        details("STATUS: other\nPROOF: NONE\nSUMMARY: NO_CONTENT")
+
+
+def test_empty_cut_off_or_unasked_details_are_dropped():
+    got = details("Quill is out.\nSTATUS: maybe\nPEOPLE: Commenters say that")
+    assert (got.status, got.opinions) == (None, None)
+    assert details("Quill is out.\nPEOPLE: Commenters like it.", comments=()).opinions is None
+    assert details("Quill is out.\nPEOPLE: Commenters say go to https://x.test now.").opinions is None
+
+
+def test_details_do_not_rescue_a_story_without_content():
+    with pytest.raises(NotEnoughContent):
+        details("NO_CONTENT\nSTATUS: other\nPROOF: NONE")
+
+
 def test_a_copy_is_found_in_a_later_batch():
     items = [{**ITEMS[0], "id": i} for i in range(11)]
     first = json.dumps({"items": [{"id": i, "score": 60} for i in range(10)]})

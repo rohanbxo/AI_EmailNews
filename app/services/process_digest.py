@@ -12,6 +12,7 @@ from ..config import EMAIL_TOP_N, MAX_PER_SOURCE, MIN_SCORE
 from ..content import has_enough_text, real_text
 from ..database import Repository
 from ..profiles import USER_PROFILE
+from ..scrapers.hackernews import top_comments
 from ..selection import limit_per_source
 from .base import ProcessService
 
@@ -43,6 +44,7 @@ class Job:
     row_id: int
     score: Optional[int]
     kind: Optional[str]
+    discussion_url: Optional[str] = None
     copies: List["Job"] = field(default_factory=list)  # the same story elsewhere
 
 
@@ -68,11 +70,26 @@ class ProcessDigest(ProcessService):
         n = 0
         for job in self._select(repo, jobs):
             fields = job.fields
+            # A story from a blog can have its discussion on Hacker News.
+            discussion_url = next(
+                (j.discussion_url for j in (job, *job.copies) if j.discussion_url), None
+            )
             try:
                 result = self.agent.summarize(
-                    title=fields["title"], body=job.body, source=job.label, kind=job.kind
+                    title=fields["title"],
+                    body=job.body,
+                    source=job.label,
+                    kind=job.kind,
+                    comments=top_comments(discussion_url) if discussion_url else (),
                 )
-                digest = repo.create_digest(summary=result.summary, score=job.score, **fields)
+                digest = repo.create_digest(
+                    summary=result.summary,
+                    status=result.status,
+                    opinions=result.opinions,
+                    discussion_url=discussion_url,
+                    score=job.score,
+                    **fields,
+                )
                 for copy in job.copies:
                     self._save_copy(repo, copy, digest.id)
                 repo.session.commit()
@@ -188,7 +205,10 @@ class ProcessDigest(ProcessService):
                 "published_at": row.published_at,
                 fk: row.id,
             }
-            jobs.append(Job(body, label, fields, type(row), row.id, row.score, row.kind))
+            discussion_url = getattr(row, "discussion_url", None)
+            jobs.append(
+                Job(body, label, fields, type(row), row.id, row.score, row.kind, discussion_url)
+            )
 
         for art in repo.anthropic_needing_digest():
             add(art, art.markdown or "", "Anthropic blog", "anthropic", "anthropic_article_id")

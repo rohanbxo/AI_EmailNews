@@ -81,6 +81,7 @@ class CaseScore:
     forbidden_terms_hit: List[str]
     notes: Dict[str, str] = field(default_factory=dict)
     summary_text: str = ""
+    wrong_label: Optional[str] = None  # what the reader would see, if it is not the known answer
 
     @classmethod
     def for_decision(cls, case_id: str, *, right: bool, summary: Optional[str]) -> "CaseScore":

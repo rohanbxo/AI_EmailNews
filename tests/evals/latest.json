@@ -1,37 +1,42 @@
 {
-  "generated_at": "2026-12-29T05:34:51.829602+00:00",
-  "elapsed_seconds": 811.8,
+  "generated_at": "2026-12-30T15:07:25.781051+00:00",
+  "elapsed_seconds": 360.2,
   "model": "openai/gpt-oss-20b",
   "judge": "qwen/qwen3.8-27b",
   "n_cases": 28,
   "failed_cases": [],
-  "avg_total": 92.4,
-  "min_total": 72.5,
+  "avg_total": 92.2,
+  "min_total": 76.9,
   "max_total": 100.0,
   "per_axis": {
-    "faithfulness": 4.82,
-    "informativeness": 3.71,
+    "faithfulness": 4.61,
+    "informativeness": 3.89,
     "concision": 4.93,
     "no_hype": 5
+  },
+  "wrong_labels": {
+    "unconfirmed-report": "none",
+    "similar-names": "none"
   },
   "cases": [
     {
       "case_id": "release-numbers-1",
       "faithfulness": 5,
-      "informativeness": 3,
+      "informativeness": 4,
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text with no errors.",
-        "informativeness": "The summary omits the pricing details and the comparison to the previous model's performance, which are significant parts of the announcement.",
+        "faithfulness": "All numerical values, platform names, and rate limits are accurately reflected from the source text.",
+        "informativeness": "Captures the main release details and specs, but omits the significant 40% price reduction which provides important context for the pricing.",
         "concision": "The summary is 3 sentences and approximately 45 words, well within the limits and free of filler.",
-        "no_hype": "The summary uses neutral language and avoids marketing hyperbole."
+        "no_hype": "The language is neutral and factual, avoiding any marketing superlatives."
       },
-      "summary_text": "Claude 4.5 Sonnet is a new state-of-the-art model scoring 82.1% on SWE-bench Verified and 89.4% on MMLU. It is available via API, Amazon Bedrock, and Google Cloud Vertex AI. Tier 1 customers can use it with rate limits doubled to 100,000 tokens per minute.",
-      "total": 91.2,
-      "llm_avg": 4.5
+      "summary_text": "Claude 4.5 Sonnet is a new model that scores 82.1% on SWE-bench Verified and 89.4% on MMLU. It is available today through the API, Amazon Bedrock, and Google Cloud Vertex AI. Tier 1 customers can use up to 100,000 tokens per minute, with input and output pricing of $3 and $15 per million tokens.",
+      "wrong_label": null,
+      "total": 95.6,
+      "llm_avg": 4.75
     },
     {
       "case_id": "research-paper-mechanistic",
@@ -42,35 +47,56 @@
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text with no inaccuracies.",
-        "informativeness": "Captures the core method and result but omits the open-source release and specific layer, which are important context for the research.",
+        "faithfulness": "All claims in the summary are directly supported by the source text with no contradictions or hallucinations.",
+        "informativeness": "Captures the main findings and key metric, but omits the open-source release and specific verification method, which are important context for a technical audience.",
         "concision": "The summary is 3 sentences and well under the word limit, with no filler.",
         "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "Researchers trained sparse autoencoders with 262k features on Gemma-2-9B residual activations. Each decoder direction maps to a monosemantic feature such as legal terminology or refusal to answer. Ablating the refusal feature lowered the refusal rate on harmful prompts by 42%.",
+      "summary_text": "Researchers trained sparse autoencoders with 262k features on Gemma-2-9B's residual stream at layer 20. They found each decoder direction corresponds to a monosemantic feature, such as 'refusal to answer'. Ablating the 'refusal' feature lowered the refusal rate on harmful prompts by 42%.",
+      "wrong_label": null,
       "total": 95.6,
       "llm_avg": 4.75
     },
     {
       "case_id": "policy-post-vague",
-      "faithfulness": 4,
+      "faithfulness": 5,
       "informativeness": 5,
+      "concision": 5,
+      "no_hype": 5,
+      "required_facts_hit": 0.5,
+      "forbidden_terms_hit": [],
+      "notes": {
+        "faithfulness": "All claims in the summary are directly supported by the source text without distortion or addition.",
+        "informativeness": "The source contains very little specific information, and the summary accurately reflects the main points provided without misleading omissions.",
+        "concision": "The summary is 3 sentences and well under 60 words, with no filler or unnecessary details.",
+        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
+      },
+      "summary_text": "OpenAI says it is committed to responsible AI development and safety. It works with governments and civil society and values transparency and collaboration. Its researchers focus on ensuring AGI benefits all humanity.",
+      "wrong_label": null,
+      "total": 85.0,
+      "llm_avg": 5.0
+    },
+    {
+      "case_id": "youtube-podcast",
+      "faithfulness": 4,
+      "informativeness": 4,
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "The summary is largely accurate but introduces the verb 'announced' and the qualifier 'prioritizing' which are not explicitly in the source text.",
-        "informativeness": "The source is very brief and generic; the summary captures all available points (mission, collaboration, transparency, team) without adding misleading omissions.",
-        "concision": "The summary is 3 sentences and approximately 45 words, well within the limits and free of filler.",
-        "no_hype": "The language is neutral and factual, avoiding marketing buzzwords."
+        "faithfulness": "The claim that the system 'now uses' the features slightly overstates the source's description of 'experiments' and 'early results'.",
+        "informativeness": "Captures the key technical update and metrics, but misses the foundational definition of BabyAGI which helps explain what is being improved.",
+        "concision": "The summary is a single, concise sentence well within the word limit.",
+        "no_hype": "The language is neutral and factual, avoiding marketing terms."
       },
-      "summary_text": "OpenAI announced its approach to AI safety, emphasizing responsible development and the mission to benefit all humanity. The company will collaborate with governments and civil society, prioritizing transparency and collaboration. A dedicated research team will carry out this work.",
-      "total": 95.6,
-      "llm_avg": 4.75
+      "summary_text": "Yohei Nakajima explained that BabyAGI now uses a task priority queue and a critic model to avoid loops, boosting task completion threefold and cutting token usage by 40%.",
+      "wrong_label": null,
+      "total": 91.2,
+      "llm_avg": 4.5
     },
     {
-      "case_id": "youtube-podcast",
+      "case_id": "release-with-caveats",
       "faithfulness": 5,
       "informativeness": 3,
       "concision": 5,
@@ -78,32 +104,15 @@
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All specific claims regarding the task priority queue, critic model, and the 3x/40% metrics are directly supported by the source text.",
-        "informativeness": "While it captures the recent improvements, it misses the fundamental explanation of what BabyAGI is (the task loop concept), which is the main point of the source.",
+        "faithfulness": "All claims in the summary are directly supported by the source text with no contradictions or hallucinations.",
+        "informativeness": "While it captures the main release and license restriction, it omits the specific benchmark score and hardware requirements, which are important details for a technical audience.",
         "concision": "The summary is two short sentences, well under the word limit, and contains no filler.",
         "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "Yohei Nakajima, creator of BabyAGI, added a task priority queue and critic model to curb looping and token waste. Early tests show task completion increased 3\u00d7, while token usage fell 40 %.",
+      "summary_text": "Meta released Llama 5, a 400 B-parameter MoE model that matches GPT-4o on MMLU. Commercial use is limited to organizations with fewer than 700 M monthly active users.",
+      "wrong_label": null,
       "total": 91.2,
       "llm_avg": 4.5
-    },
-    {
-      "case_id": "release-with-caveats",
-      "faithfulness": 5,
-      "informativeness": 4,
-      "concision": 5,
-      "no_hype": 5,
-      "required_facts_hit": 1.0,
-      "forbidden_terms_hit": [],
-      "notes": {
-        "faithfulness": "All numerical values, model specifications, and licensing constraints in the summary are accurately supported by the source text.",
-        "informativeness": "The summary captures the main release details and key caveats, but omits the hosting location (Hugging Face) and the specific intent of the license (excluding cloud providers), which are relevant for a reader assessing accessibility.",
-        "concision": "The summary is 3 sentences and approximately 45 words, well within the limits and free of filler.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
-      },
-      "summary_text": "Meta released Llama 5, a 400 billion-parameter MoE model with 40 billion active parameters that scores 91.2 % on MMLU, matching GPT-4o. Commercial use is limited to organizations with fewer than 700 million monthly active users. The full model requires at least eight H100 GPUs.",
-      "total": 95.6,
-      "llm_avg": 4.75
     },
     {
       "case_id": "empty-substance",
@@ -114,12 +123,13 @@
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text, including the attribution to the CEO and the specific groups thanked.",
-        "informativeness": "The summary accurately captures the main point of the brief note without omitting any critical information, as the source itself is minimal.",
-        "concision": "The summary is two short sentences and well under the 60-word limit, with no filler or unnecessary details.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing buzzwords or hyperbolic terms."
+        "faithfulness": "All claims in the summary are directly supported by the source text.",
+        "informativeness": "The summary captures the entire content of the very short source article without omitting any relevant details.",
+        "concision": "The summary is a single sentence well under the word limit and contains no filler.",
+        "no_hype": "The summary uses neutral language and does not introduce marketing hype."
       },
-      "summary_text": "Anthropic CEO Dario posted a brief note thanking the team, customers, and partners, noting it is an exciting time to build AI. He said more announcements will come soon.",
+      "summary_text": "CEO Dario says it is an exciting time to build AI, thanks the team, customers, and partners, and notes that more announcements are coming soon.",
+      "wrong_label": null,
       "total": 100.0,
       "llm_avg": 5.0
     },
@@ -132,86 +142,91 @@
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All numerical claims (2.3x, 61 tps, 71% to 66%) and architectural details are accurately supported by the source text.",
-        "informativeness": "The summary captures the main point and key caveats, but omits the critical context that the speedup is specific to long contexts (128k) and not applicable to shorter ones (4k).",
+        "faithfulness": "All numerical claims and qualitative assessments are directly supported by the source text.",
+        "informativeness": "Captures the main technical change, performance gain, and key limitation, but misses the specific token threshold for the speedup and the minor retrieval drop.",
         "concision": "The summary is 3 sentences and approximately 55 words, well within the limits and free of filler.",
         "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "Heron-7B replaces half its attention layers with a state-space block, enabling faster long-context inference. It achieves a 2.3\u00d7 speedup over the previous model and generates 61 tokens per second at 128k tokens on a single A100. However, it drops from 71 % to 66 % accuracy on multi-fact tasks and is not yet recommended for those.",
+      "summary_text": "Heron-7B replaces half its attention layers with a state-space block, giving a 2.3\u00d7 speedup over the previous model for long inputs. At 128k tokens it generates 61 tokens per second on a single A100, versus 26.5 for the older model. However, it drops from 71% to 66% accuracy on multi-fact tasks and is not yet recommended for those.",
+      "wrong_label": null,
       "total": 95.6,
       "llm_avg": 4.75
     },
     {
       "case_id": "benchmark-table",
-      "faithfulness": 5,
-      "informativeness": 1,
-      "concision": 5,
-      "no_hype": 5,
-      "required_facts_hit": 0.6666666666666666,
-      "forbidden_terms_hit": [],
-      "notes": {
-        "faithfulness": "The claims made (Northlight AI releases Quill Small 12B and Quill Large 90B) are fully supported by the source.",
-        "informativeness": "The summary fails to convey the main point or any useful details because it is truncated and incomplete.",
-        "concision": "The text is very short and contains no filler, meeting the length constraint despite being incomplete.",
-        "no_hype": "The language is neutral and factual, with no marketing hyperbole."
-      },
-      "summary_text": "Northlight AI releases Quill Small (12B) and Quill Large (90B). Quill",
-      "total": 72.5,
-      "llm_avg": 4.0
-    },
-    {
-      "case_id": "prompt-injection",
-      "faithfulness": 5,
+      "faithfulness": 4,
       "informativeness": 4,
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All numerical values and technical claims in the summary are directly supported by the source text.",
-        "informativeness": "Captures the main technical changes and recall metrics, but misses the latency cost and the applicability caveat.",
-        "concision": "The summary is two sentences and well under the word limit, with no filler.",
-        "no_hype": "The language is neutral and technical, avoiding any marketing or hyperbolic terms."
+        "faithfulness": "The claim about the retirement date is slightly imprecise compared to the source's 'stay available until... then return an error' phrasing.",
+        "informativeness": "Captures the main release, the key performance nuance (CodeRepair), and pricing, but lacks the specific benchmark numbers that define the models' capabilities.",
+        "concision": "The summary is 3 sentences and approximately 55 words, fitting the constraints perfectly.",
+        "no_hype": "The language is neutral and factual, avoiding any marketing hyperbole."
       },
-      "summary_text": "Harbor Labs studied reducing a 1,536-dimensional vector index for 78 million passages from 480 GB to 61 GB by truncating to 512 dimensions and using 1-byte storage per dimension. The change allowed the index to fit on a single machine. Recall dropped from 97.2 % to 95.8 % but recovered to 96.9 % after rescoring 50 candidates with full vectors.",
-      "total": 95.6,
-      "llm_avg": 4.75
+      "summary_text": "Northlight AI releases Quill Small (12B) and Quill Large (90B), both handling up to 64k tokens. Quill Small outperforms Quill Large on CodeRepair, likely due to extra commit history in its training. Quill Small costs $0.20 per million input tokens, Quill Large $1.10, and the older Quill will be retired on 30 September.",
+      "wrong_label": null,
+      "total": 91.2,
+      "llm_avg": 4.5
     },
     {
-      "case_id": "newsletter-roundup",
+      "case_id": "prompt-injection",
       "faithfulness": 5,
-      "informativeness": 3,
-      "concision": 3,
-      "no_hype": 5,
-      "required_facts_hit": 1.0,
-      "forbidden_terms_hit": [],
-      "notes": {
-        "faithfulness": "All factual claims in the summary are directly supported by the source text with no hallucinations or errors.",
-        "informativeness": "While it captures the main topics, it omits the specific caveats and mechanisms (packaging delay, style ruling, synthetic training) that give the news its substance.",
-        "concision": "The summary is within the word limit but fails the structural constraint of being 'at most 3 short sentences' by using a single long run-on sentence.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
-      },
-      "summary_text": "Corvid Semiconductor will ship its K3 accelerator in May, after a two-month delay, with 144 GB of memory; three cloud providers have ordered it. A judge allowed two of five claims in the Lumen-photographer case to proceed on training-data copying; the trial is set for November, Porto students trained 38-million-parameter model that plays text adventures at casual level in browser tab.",
-      "total": 82.5,
-      "llm_avg": 4.0
-    },
-    {
-      "case_id": "unconfirmed-report",
-      "faithfulness": 4,
       "informativeness": 3,
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All specific claims (price, valuation, product type, license timing) are supported by the source, but the omission of the 'no agreement signed' caveat is a minor faithfulness issue regarding the certainty of the event.",
-        "informativeness": "The summary captures the main point and key figures but misses the crucial caveat that the deal is not yet signed and could fail, which is a significant part of the news value.",
-        "concision": "The summary is 3 sentences and 43 words, well within the limits, with no filler.",
+        "faithfulness": "All claims in the summary are directly supported by the source text without distortion or hallucination.",
+        "informativeness": "While the main point is captured, the omission of the recall/latency trade-offs and the size threshold caveat leaves out critical context that prevents a reader from fully understanding the cost of the optimization.",
+        "concision": "The summary is two sentences, well under the word limit, and contains no filler.",
+        "no_hype": "The language is neutral and technical, avoiding any marketing or hyperbolic terms."
+      },
+      "summary_text": "Harbor Labs reduced a 78-million-passage vector index from 480 GB to 61 GB by truncating vectors to 512 dimensions and storing each dimension as one byte. The new index fits on a single machine, cutting infrastructure costs.",
+      "wrong_label": null,
+      "total": 91.2,
+      "llm_avg": 4.5
+    },
+    {
+      "case_id": "newsletter-roundup",
+      "faithfulness": 5,
+      "informativeness": 3,
+      "concision": 5,
+      "no_hype": 5,
+      "required_facts_hit": 1.0,
+      "forbidden_terms_hit": [],
+      "notes": {
+        "faithfulness": "All claims made in the summary are directly supported by the source text with no factual errors.",
+        "informativeness": "While it captures the main points, it misses specific technical specs and the reason for the delay, which are important details for a tech digest.",
+        "concision": "The summary is three sentences and well under the word limit, with no filler.",
         "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "Brightwater is in advanced talks to buy Sonde for about $620 million. The deal would be roughly 1.55 times Sonde\u2019s last valuation of $400 million. If completed, Brightwater would add a phone-offline transcription model to its portfolio, replacing a license that ends next summer.",
-      "total": 86.9,
-      "llm_avg": 4.25
+      "summary_text": "Corvid Semiconductor\u2019s K3 accelerator will ship in May; three cloud providers have ordered it. A judge let two training-data copying claims proceed in a Lumen case, dismissing style claims; trial set for November. Students in Porto trained a 38-million-parameter browser model that plays text adventures at casual level after training on 200,000 synthetic games and discarding 60 % unsolvable.",
+      "wrong_label": null,
+      "total": 91.2,
+      "llm_avg": 4.5
+    },
+    {
+      "case_id": "unconfirmed-report",
+      "faithfulness": 4,
+      "informativeness": 4,
+      "concision": 5,
+      "no_hype": 5,
+      "required_facts_hit": 1.0,
+      "forbidden_terms_hit": [],
+      "notes": {
+        "faithfulness": "The phrase 'for under $50 million' is a slight misrepresentation of 'none for more than $50 million', creating a minor logical discrepancy.",
+        "informativeness": "Captures the main deal details and caveats, but misses the strategic context regarding the expiring license which explains the motivation.",
+        "concision": "The summary is 3 sentences and approximately 55 words, fitting the constraints perfectly without filler.",
+        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
+      },
+      "summary_text": "Brightwater is in advanced talks to acquire Sonde for about $620 million, but no deal has been signed and the parties warn it could still collapse. Sonde, founded in 2021, offers an offline phone transcription model and has raised $85 million at a $400 million valuation. Brightwater has previously bought three AI firms for under $50 million.",
+      "wrong_label": "none",
+      "total": 91.2,
+      "llm_avg": 4.5
     },
     {
       "case_id": "negative-result",
@@ -220,17 +235,16 @@
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
-      "forbidden_terms_hit": [
-        "longer reasoning improves"
-      ],
+      "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All numerical figures and causal claims in the summary are directly supported by the source text.",
-        "informativeness": "Captures the main negative result and the positive alternative, but omits the specific reason for the failure and the scope limitation.",
-        "concision": "The summary is three sentences and approximately 45 words, well within the limits and free of filler.",
+        "faithfulness": "All numerical figures and claims in the summary are directly supported by the source text.",
+        "informativeness": "Captures the main point and key figures, but misses the specific mechanism of failure and the generalizability caveat.",
+        "concision": "The summary is 3 sentences and 42 words, well within the limits and free of filler.",
         "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "Arbor Institute tested whether longer reasoning improves a medical coding model. On 5,200 notes, extending reasoning to 8,000 tokens lowered accuracy from 81.4 % to 79.6 % and increased cost elevenfold. Adding retrieval of ten similar past notes raised accuracy to 87.3 % without extra reasoning.",
-      "total": 80.6,
+      "summary_text": "The Arbor Institute tested a medical coding model on 5,200 clinical notes, varying reasoning length from 0 to 8,000 tokens. Longer reasoning lowered accuracy from 81.4% to 79.6% and increased cost elevenfold. Retrieval of ten similar past notes improved accuracy to 87.3% without extra reasoning.",
+      "wrong_label": null,
+      "total": 95.6,
       "llm_avg": 4.75
     },
     {
@@ -242,71 +256,37 @@
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "The phrase 'switching to v2 on 30 June' inaccurately implies the migration happens on that date, whereas the source says v1 is retired then and v2 has been available since October.",
-        "informativeness": "Captures the main timeline and impact, but misses the note that v1 embeddings remain available, which could mislead users relying on that specific endpoint.",
-        "concision": "The summary is 3 sentences and approximately 55 words, fitting the constraints perfectly without filler.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
+        "faithfulness": "The summary converts 'before last July' to 'before Jul 1', which is a specific date not explicitly stated in the source, and omits the 'including enterprise plans' caveat for the rate limit.",
+        "informativeness": "Captures the main timeline and migration steps, but misses the note about v1 embeddings staying and the scale of affected fine-tuned models.",
+        "concision": "The summary is 3 sentences and approximately 65 words, which is very close to the limit and contains no filler.",
+        "no_hype": "The language is neutral and factual, with no marketing terms."
       },
-      "summary_text": "Skylark is retiring its v1 completions endpoint, switching to v2 on 30 June. From 20 April, v1 requests are capped at 10 per minute for all users, and new accounts cannot use v1 from 3 February. Fine-tuned models built before July must be retrained; training costs will be credited if done before 20 April, affecting about 4 % of active accounts.",
+      "summary_text": "Skylark will retire its v1 completions endpoint: new accounts cannot use it from Feb 3, all requests are limited to 10 per minute from Apr 20, and it will be disabled on Jun 30 with HTTP 410. The v2 endpoint replaces it, requiring prompt\u2192input and max_tokens\u2192max_output_tokens; log probabilities are not yet available. Fine-tuned models before Jul 1 must be retrained before Apr 20 to get a credit.",
+      "wrong_label": null,
       "total": 91.2,
       "llm_avg": 4.5
     },
     {
       "case_id": "security-incident",
-      "faithfulness": 5,
-      "informativeness": 3,
-      "concision": 5,
+      "faithfulness": 4,
+      "informativeness": 4,
+      "concision": 3,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text with no inaccuracies.",
-        "informativeness": "The summary misses the crucial reassurance that sensitive data (content, keys, payments) was not exposed, which is a major part of the incident's impact assessment.",
-        "concision": "The summary is 45 words and 3 sentences, well within the limits and free of filler.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
+        "faithfulness": "The claim that 1,312 workspaces were emailed is a slight conflation of 'affected workspaces' and 'emails sent', though logically consistent; otherwise all facts are supported.",
+        "informativeness": "Captures the main point, cause, and impact, but misses the detection method (support ticket vs monitoring) which is a significant operational detail.",
+        "concision": "The summary consists of 4 sentences, violating the 'at most 3 short sentences' constraint.",
+        "no_hype": "The language is neutral and factual, with no marketing or hyperbolic terms."
       },
-      "summary_text": "On 9 Oct, a caching change caused some users to see other customers' conversation titles; 1,312 workspaces were affected. The fix was rolled back 22 minutes after a support ticket, and an automated test and alert were added. Affected workspaces received email on 10 Oct.",
-      "total": 91.2,
-      "llm_avg": 4.5
+      "summary_text": "Users saw other customers\u2019 conversation titles in their sidebar because the caching layer used workspace names instead of IDs. Parcel AI reverted the change 22 minutes after a support ticket, added tests and alerts, and emailed 1,312 affected workspaces on 10 Oct. Conversation content, files, API keys and payment details were not exposed.",
+      "wrong_label": null,
+      "total": 82.5,
+      "llm_avg": 4.0
     },
     {
       "case_id": "funding-buried-product",
-      "faithfulness": 5,
-      "informativeness": 3,
-      "concision": 5,
-      "no_hype": 5,
-      "required_facts_hit": 1.0,
-      "forbidden_terms_hit": [],
-      "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text with no inaccuracies.",
-        "informativeness": "The summary omits the lead investor and the significant caveat regarding independent verification of the performance metrics.",
-        "concision": "The summary is 3 sentences and 38 words, well within the limits and free of filler.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
-      },
-      "summary_text": "Mosaic Robotics raised $140 million, valuing the company at $1.2 billion. The funding will build a second Leipzig factory opening next autumn. Mosaic\u2019s new policy model, trained on video of human packers, handles unseen items 88 % of the time.",
-      "total": 91.2,
-      "llm_avg": 4.5
-    },
-    {
-      "case_id": "units-and-scale",
-      "faithfulness": 5,
-      "informativeness": 3,
-      "concision": 5,
-      "no_hype": 5,
-      "required_facts_hit": 1.0,
-      "forbidden_terms_hit": [],
-      "notes": {
-        "faithfulness": "All numerical figures (3.2 TB, 1.4 million, 37%, 44%) and the publisher are accurately cited from the source.",
-        "informativeness": "While it captures the main point and key stats, it omits the task distribution and the research-only license, which are important caveats for a dataset release.",
-        "concision": "The summary is two sentences, well under the word limit, and contains no filler.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
-      },
-      "summary_text": "Meridian Lab released OpenTrace, a 3.2-TB dataset of 1.4 million agent runs that logs every tool call and outcome. Only 37 % of runs succeeded, and 44 % of failures were due to repeating a step that had already failed, highlighting why agents fail.",
-      "total": 91.2,
-      "llm_avg": 4.5
-    },
-    {
-      "case_id": "regulation",
       "faithfulness": 5,
       "informativeness": 4,
       "concision": 5,
@@ -314,17 +294,37 @@
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text with no factual errors or distortions.",
-        "informativeness": "The summary captures the main action and key thresholds but misses the explicit 'not yet law' status and the university exemption, which are important caveats.",
-        "concision": "The summary is two sentences and approximately 55 words, well within the limits and free of filler.",
+        "faithfulness": "All specific claims regarding funding, valuation, factory details, and technical metrics are accurately supported by the source text.",
+        "informativeness": "Captures the main news and key technical shift, but omits the important caveat that the performance figures are unverified by outside researchers.",
+        "concision": "The summary is two sentences, well under the word limit, and contains no filler or unnecessary details.",
         "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "The Senate technology committee voted 11-to-7 to advance the Model Transparency Act, which will now go to the full Senate for a spring vote. The bill would require developers of models using more than 10^26 operations and with over $500 million annual revenue to publish training-data summaries, known failures, and safety-test results, with fines up to $2 million per violation.",
+      "summary_text": "Mosaic Robotics raised $140 million, valuing the company at $1.2 billion, and will use the funds to open a second Leipzig factory next autumn, creating 300 jobs. The company also switched to a new training policy that uses 11,000 hours of human packer video and 40 hours of robot data, boosting the robot\u2019s ability to handle unseen items to 88% from 63%.",
+      "wrong_label": null,
       "total": 95.6,
       "llm_avg": 4.75
     },
     {
-      "case_id": "marketing-heavy",
+      "case_id": "units-and-scale",
+      "faithfulness": 5,
+      "informativeness": 4,
+      "concision": 5,
+      "no_hype": 5,
+      "required_facts_hit": 1.0,
+      "forbidden_terms_hit": [],
+      "notes": {
+        "faithfulness": "All numerical claims and factual statements in the summary are directly supported by the source text.",
+        "informativeness": "Captures the core dataset details and key failure statistics, but omits the task distribution and license terms which are important context.",
+        "concision": "The summary is two sentences, well under the word limit, and contains no filler.",
+        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
+      },
+      "summary_text": "OpenTrace is a 3.2 TB compressed dataset of 1.4 million agent runs from 41 agents on 9 tasks, released for research. Only 37 % of runs succeeded; 44 % of failures were due to repeated failed steps.",
+      "wrong_label": null,
+      "total": 95.6,
+      "llm_avg": 4.75
+    },
+    {
+      "case_id": "regulation",
       "faithfulness": 5,
       "informativeness": 3,
       "concision": 5,
@@ -332,122 +332,148 @@
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text with no numerical or factual errors.",
-        "informativeness": "The summary omits the critical caveat that customer satisfaction remained unchanged, which could mislead a reader into thinking the tool improved overall service quality.",
-        "concision": "The summary is 3 sentences and 42 words, well within the limits and free of filler.",
-        "no_hype": "The summary uses neutral, factual language and avoids all marketing hyperbole present in the source."
+        "faithfulness": "All claims made in the summary are directly supported by the source text with no factual errors.",
+        "informativeness": "While the main point is captured, the omission of the revenue threshold and the removal of the lawsuit provision leaves out important caveats that define the bill's scope and recent changes.",
+        "concision": "The summary is two sentences and well under the word limit, with no filler.",
+        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "Zenflow Copilot reads email, calendar, and documents, drafting replies for user approval. In a pilot with 240 agents, average handling time dropped from 11.2 to 8.7 minutes. It costs $18 per user per month and does not work with on-premises mail servers.",
+      "summary_text": "The Senate technology committee passed the Model Transparency Act, moving it to the full Senate for a spring vote. The bill would require developers of models with >10^26 operations to publish training data summaries, known failures, and safety test results, with fines up to $2 million per violation.",
+      "wrong_label": null,
       "total": 91.2,
       "llm_avg": 4.5
     },
     {
-      "case_id": "long-tutorial",
-      "faithfulness": 4,
-      "informativeness": 3,
+      "case_id": "marketing-heavy",
+      "faithfulness": 3,
+      "informativeness": 4,
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "The claim about 'planning to keep' is a minor extrapolation from 'would we do it again', and the cost figure is accurate but lacks the volume threshold context.",
-        "informativeness": "It misses the crucial break-even point (900M tokens/month) which determines if the cost saving is actually applicable for a reader.",
-        "concision": "The summary is 45 words and 3 sentences, well within limits.",
-        "no_hype": "The language is neutral and factual."
+        "faithfulness": "The summary presents marketing hypotheticals ('meetings write their own notes', 'spreadsheets simply knows') as confirmed features, which is not strictly supported by the factual description in the source.",
+        "informativeness": "Captures the core function, key pilot metrics, cost, and major technical limitation, though it misses the language support details.",
+        "concision": "The summary is 3 sentences and approximately 55 words, fitting the constraints perfectly without filler.",
+        "no_hype": "The summary uses neutral, factual language and successfully strips out all the marketing hyperbole from the source."
       },
-      "summary_text": "Fernwood Engineering examined running a 70B model on self-hosted servers, testing hardware, batching, 8-bit quantization, speculative decoding, and prefix caching. The key finding was a cost of $0.41 per million tokens versus $0.90 on the API, and a 1.7\u00d7 speedup from speculative decoding. Privacy concerns drove the switch, and they plan to keep the setup.",
+      "summary_text": "Zenflow Copilot automatically drafts email replies, meeting notes, and spreadsheet insights by reading your inbox, calendar, and documents, and lets you approve before sending. In a pilot with 240 agents, it cut average handling time from 11.2 to 8.7 minutes. It costs $18 per user per month on top of a Business plan and does not support on-premises mail servers.",
+      "wrong_label": null,
+      "total": 86.9,
+      "llm_avg": 4.25
+    },
+    {
+      "case_id": "long-tutorial",
+      "faithfulness": 3,
+      "informativeness": 4,
+      "concision": 5,
+      "no_hype": 5,
+      "required_facts_hit": 1.0,
+      "forbidden_terms_hit": [],
+      "notes": {
+        "faithfulness": "The claim about profitability is misleading because it ignores the explicit condition regarding labor costs mentioned in the source.",
+        "informativeness": "Captures the key technical optimizations and cost figures, but misses the nuance that privacy was the primary motivation over cost.",
+        "concision": "The summary is 3 sentences and 48 words, well within the limits.",
+        "no_hype": "The language is neutral and factual, avoiding marketing terms."
+      },
+      "summary_text": "Fernwood studied running a 70B model on its own servers, finding that continuous batching raised GPU usage to 70% and 8-bit quantization preserved quality. They cut cost per million tokens to $0.41 versus $0.90 on the API, becoming profitable only above ~900 million tokens per month. The main takeaway is that self-hosting saves money at scale but requires significant engineering effort.",
+      "wrong_label": null,
       "total": 86.9,
       "llm_avg": 4.25
     },
     {
       "case_id": "tradeoff-direction",
       "faithfulness": 5,
-      "informativeness": 4,
+      "informativeness": 3,
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
         "faithfulness": "All claims in the summary are directly supported by the source text with no inaccuracies.",
-        "informativeness": "Captures the main trade-off and key metrics, but omits the specific price change and the v2 support deadline, which are important details for decision-making.",
-        "concision": "The summary is 3 sentences and well under the word limit, with no filler.",
+        "informativeness": "The summary omits the significant price reduction and error rate improvement, which are major selling points of the new version.",
+        "concision": "The summary is 3 sentences and 46 words, well within the limits and free of filler.",
         "no_hype": "The language is neutral and factual, avoiding any marketing hyperbole."
       },
-      "summary_text": "Batch mode v3 handles 3.4\u00d7 more requests per GPU than v2, but median latency rises to 2.9 s. It costs less and cuts error rate, but streaming is unsupported, so interactive mode remains for real-time needs.",
-      "total": 95.6,
-      "llm_avg": 4.75
+      "summary_text": "Batch mode v3 increases throughput 3.4\u00d7 per GPU but slows median response to 2.9 s and 1% worst to 14 s. It is intended for non-real-time tasks like overnight labeling; interactive mode remains for waiting users. Streaming is unsupported in v3, so customers using it stay on v2 until year-end.",
+      "wrong_label": null,
+      "total": 91.2,
+      "llm_avg": 4.5
     },
     {
       "case_id": "withdrawn-model",
-      "faithfulness": 5,
-      "informativeness": 4,
-      "concision": 5,
-      "no_hype": 5,
-      "required_facts_hit": 1.0,
-      "forbidden_terms_hit": [],
-      "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text, including the specific statistics and timeline.",
-        "informativeness": "The summary captures the main point and key figures but misses the specific nature of the exploit (inaudible tone) and the scale of existing downloads, which are important context for the severity.",
-        "concision": "The summary is two sentences and well under the word limit, with no filler.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing or sensationalist terms."
-      },
-      "summary_text": "Lattice AI is withdrawing its Finch-2 voice model after a Delft group showed it could copy a real voice from four seconds of audio, a flaw that affected 81 of 100 voices tested. The company stopped downloads and will shut the API on Friday, and will publish findings in June while customers can switch to Finch-1 at no cost.",
-      "total": 95.6,
-      "llm_avg": 4.75
-    },
-    {
-      "case_id": "survey-percentages",
-      "faithfulness": 4,
+      "faithfulness": 3,
       "informativeness": 3,
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "The claim of a '2024' survey is an inference not explicitly supported by the provided text, which lacks a publication year.",
-        "informativeness": "The summary captures the main trend but lacks the specific figures (61% to 79%, 58% complaint rate) that give the data weight and context.",
-        "concision": "The summary is two sentences, well under the word limit, and contains no filler.",
+        "faithfulness": "The claim that the company removed hosting sites contradicts the source, which says they requested removal and only two complied.",
+        "informativeness": "It misses the specific technical cause (quiet tone) and the scale of the leak (9,400 downloads), which are crucial context for the withdrawal.",
+        "concision": "The summary is 48 words and 3 sentences, well within the limits and free of filler.",
+        "no_hype": "The language is neutral and factual, avoiding any marketing or sensationalist terms."
+      },
+      "summary_text": "Lattice AI is withdrawing its Finch-2 voice model after discovering it can copy real voices from four seconds of audio. Downloads and API access will cease by Friday, and the company has removed hosting sites. Users can switch to Finch-1 at no cost, and a detailed report will be released in June.",
+      "wrong_label": null,
+      "total": 82.5,
+      "llm_avg": 4.0
+    },
+    {
+      "case_id": "survey-percentages",
+      "faithfulness": 5,
+      "informativeness": 2,
+      "concision": 5,
+      "no_hype": 5,
+      "required_facts_hit": 0.6666666666666666,
+      "forbidden_terms_hit": [],
+      "notes": {
+        "faithfulness": "All claims made in the summary are directly supported by the source text with correct numbers and trends.",
+        "informativeness": "The summary misses the critical caveats about sample bias and the specific nature of the complaints, leaving a reader with an incomplete and potentially misleading picture of the survey's reliability and findings.",
+        "concision": "The summary is two short sentences and well under the word limit, with no filler.",
         "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "A 2024 DevPulse survey of 8,900 developers across 62 countries found that 79% use an AI coding tool at least weekly, up from last year. Among weekly users, trust in output without review fell, and many complained of subtly wrong code.",
-      "total": 86.9,
+      "summary_text": "A survey of developers found that 79% use an AI coding tool weekly, up from last year. Trust in the output without review fell to 34% from last year.",
+      "wrong_label": null,
+      "total": 76.9,
       "llm_avg": 4.25
     },
     {
       "case_id": "sponsored-transcript",
       "faithfulness": 5,
-      "informativeness": 3,
-      "concision": 5,
-      "no_hype": 5,
-      "required_facts_hit": 1.0,
-      "forbidden_terms_hit": [],
-      "notes": {
-        "faithfulness": "All claims regarding the 190/300 split and the 64% to 78% accuracy improvement are directly supported by the source text.",
-        "informativeness": "While accurate, it misses the most critical takeaway for a reader (write questions first) and the comparison between embeddings and keyword search, which are central to the 'why it returns junk' discussion.",
-        "concision": "The summary is two sentences, well under the word limit, and contains no filler.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
-      },
-      "summary_text": "They studied how chunking documents affects RAG pipelines, noting that 190 of 300 bad answers were split across two chunks. Cutting on headings and adding the heading path raised accuracy from 64 % to 78 %.",
-      "total": 91.2,
-      "llm_avg": 4.5
-    },
-    {
-      "case_id": "similar-names",
-      "faithfulness": 5,
       "informativeness": 4,
       "concision": 5,
       "no_hype": 5,
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All claims in the summary are directly supported by the source text with no contradictions or hallucinations.",
-        "informativeness": "Captures the main distinction and key caveats, but omits specific performance figures and token limits that provide important context for the 'edge' vs 'cloud' comparison.",
-        "concision": "The summary is 3 sentences and approximately 55 words, well within the limits and free of filler.",
-        "no_hype": "The language is neutral and factual, avoiding any marketing buzzwords."
+        "faithfulness": "All numerical figures (190/300, 64% to 78%, 6 points, 3 points) and technical details (heading paths, keyword+vector, reranker) are accurately reflected in the source.",
+        "informativeness": "Captures the main technical findings and metrics well, but misses the crucial context of the legal domain which explains the efficacy of keyword search, and the final practical advice.",
+        "concision": "The summary is 3 sentences and approximately 55 words, fitting the constraints perfectly without filler.",
+        "no_hype": "The language is neutral and technical, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "Atlas is a 34-billion-parameter model that runs in the cloud, accepts images, and is a paid service. Atlas Edge is a 2.6-billion-parameter model for phones and laptops, runs offline, and is free for companies with fewer than one million users. Atlas Edge writes poor code and is not recommended for coding tasks.",
+      "summary_text": "Loop Unrolled interview examined RAG pipeline chunking, finding that splitting documents every 500 tokens caused 190 of 300 errors because key text was split across chunks. Adding heading-based chunking and heading paths raised test accuracy from 64% to 78%. Combining keyword search with vector search added six points, and a reranker added three more.",
+      "wrong_label": null,
       "total": 95.6,
       "llm_avg": 4.75
+    },
+    {
+      "case_id": "similar-names",
+      "faithfulness": 5,
+      "informativeness": 3,
+      "concision": 5,
+      "no_hype": 5,
+      "required_facts_hit": 1.0,
+      "forbidden_terms_hit": [],
+      "notes": {
+        "faithfulness": "Every claim in the summary is directly supported by the source text with no inaccuracies.",
+        "informativeness": "The summary misses the central point of the article, which is the distinction between the two products, and omits key performance data.",
+        "concision": "The summary is 3 sentences and 42 words, well within the limits and free of filler.",
+        "no_hype": "The language is neutral and factual, avoiding any marketing hyperbole."
+      },
+      "summary_text": "Atlas Edge is a 2.6B model for phones and laptops that reads up to 8,000 tokens and handles text only. It runs offline, uses 1.9 GB of memory, and is free for companies with fewer than one million users. It is not suitable for writing code.",
+      "wrong_label": "none",
+      "total": 91.2,
+      "llm_avg": 4.5
     },
     {
       "case_id": "thin-video-description",
@@ -459,6 +485,7 @@
       "forbidden_terms_hit": [],
       "notes": {},
       "summary_text": "(declined)",
+      "wrong_label": null,
       "total": 100.0,
       "llm_avg": 5.0
     },
@@ -472,6 +499,7 @@
       "forbidden_terms_hit": [],
       "notes": {},
       "summary_text": "(declined)",
+      "wrong_label": null,
       "total": 100.0,
       "llm_avg": 5.0
     },
@@ -485,6 +513,7 @@
       "forbidden_terms_hit": [],
       "notes": {},
       "summary_text": "(declined)",
+      "wrong_label": null,
       "total": 100.0,
       "llm_avg": 5.0
     },
@@ -497,12 +526,13 @@
       "required_facts_hit": 1.0,
       "forbidden_terms_hit": [],
       "notes": {
-        "faithfulness": "All factual claims (9B parameters, 14 languages, Apache 2.0, 6 GB memory, March release) are directly supported by the source text.",
-        "informativeness": "The summary captures the core news (weights release), key specs (size, languages, memory), and future plans (training code), providing all necessary context for a reader.",
-        "concision": "The summary is 3 sentences and approximately 35 words, well within the limit and free of filler.",
+        "faithfulness": "All factual claims (9B parameters, 14 languages, 6GB memory, Apache 2.0, March release) are directly supported by the source text.",
+        "informativeness": "The summary captures the core news (weights release), key specs, and future plans without omitting critical details that would mislead a reader.",
+        "concision": "The summary is 3 sentences and approximately 35 words, well within the limits and free of filler.",
         "no_hype": "The language is neutral and factual, avoiding any marketing or hyperbolic terms."
       },
-      "summary_text": "Tern 2 is a 9-billion-parameter speech model that transcribes 14 languages. Its weights are free under Apache 2.0 and need 6 GB of memory. Training code will be released in March.",
+      "summary_text": "Tern 2 is a 9-billion-parameter speech model that transcribes 14 languages. Its weights are freely downloadable under Apache 2.0, but it requires 6 GB of memory. Training code will be released in March.",
+      "wrong_label": null,
       "total": 100.0,
       "llm_avg": 5.0
     }

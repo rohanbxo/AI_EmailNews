@@ -55,12 +55,14 @@ def paced_client() -> PacedClient:
 def score_case(agent: DigestAgent, judge: SummaryJudge, case: dict) -> Optional[CaseScore]:
     """Summarize and judge one article. None if a call failed, so one bad case doesn't end the run."""
     try:
+        result = None
         try:
-            summary = agent.summarize(
+            result = agent.summarize(
                 title=case["title"], body=case["body"], source=case["source"], kind=case["kind"]
-            ).summary
+            )
         except NotEnoughContent:
-            summary = None
+            pass
+        summary = result.summary if result else None
         # "must": there is nothing to summarize. "may": either answer is fine.
         decline = case.get("decline")
         if summary is None or decline == "must":
@@ -69,6 +71,8 @@ def score_case(agent: DigestAgent, judge: SummaryJudge, case: dict) -> Optional[
             )
         else:
             score = judge.judge(case=case, summary=summary)
+        if result and case.get("status") not in (None, result.status or "none"):
+            score.wrong_label = result.status or "none"
     except DailyLimitNear:
         raise
     except Exception:
@@ -129,6 +133,7 @@ def _build_report(
         "min_total": round(min(totals), 1),
         "max_total": round(max(totals), 1),
         "per_axis": per_axis,
+        "wrong_labels": {s.case_id: s.wrong_label for s in scores if s.wrong_label},
         "cases": [
             {**asdict(s), "total": round(s.total, 1), "llm_avg": round(s.llm_avg, 2)}
             for s in scores
@@ -150,6 +155,8 @@ def _print_human(report: dict) -> None:
         print(f"  not scored: {', '.join(report['failed_cases'])}")
     print(f"  cases: {report['n_cases']}   elapsed: {report['elapsed_seconds']}s")
     print(f"  avg total: {report['avg_total']}  (min {report['min_total']}, max {report['max_total']})")
+    if report["wrong_labels"]:
+        print(f"  wrong labels: {report['wrong_labels']}")
     print(f"  axis means:")
     for axis, val in report["per_axis"].items():
         print(f"    {axis:>16}: {val}/5")

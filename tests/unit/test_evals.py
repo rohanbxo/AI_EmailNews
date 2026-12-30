@@ -7,6 +7,7 @@ import pytest
 from app.agent import base as agent_base
 from app.agent.curator_agent import KINDS
 from app.agent.digest_agent import DigestAgent
+from app.content import STATUS_LABELS
 from tests.evals import compare as compare_module
 from tests.evals import run_evals as run_evals_module
 from tests.evals.judge import JUDGE_MODEL, SummaryJudge, _check_forbidden, _check_required
@@ -61,6 +62,7 @@ def test_cases_are_well_formed():
     for case in cases:
         assert case.get("decline") in (None, "may", "must"), case["id"]
         assert case["kind"] in KINDS, case["id"]
+        assert case.get("status", "none") in ("none", *STATUS_LABELS), case["id"]
         if case.get("decline") == "must":
             continue
         assert case["required_facts"], case["id"]
