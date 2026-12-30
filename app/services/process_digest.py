@@ -84,7 +84,6 @@ class ProcessDigest(ProcessService):
                 )
                 digest = repo.create_digest(
                     summary=result.summary,
-                    why=result.why,
                     status=result.status,
                     opinions=result.opinions,
                     discussion_url=discussion_url,

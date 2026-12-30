@@ -127,7 +127,6 @@ def _serialize(d: Digest, *, include_dups: bool = False) -> dict:
         "title": d.title,
         "url": d.url,
         "summary": d.summary,
-        "why": d.why,
         "status_label": STATUS_LABELS.get(d.status),
         "opinions": d.opinions,
         "discussion_url": d.discussion_url,

@@ -59,9 +59,9 @@ On every axis, 5 = no problem found, 4 = one minor problem, 3 = one serious or
 several minor problems, 2 = several serious problems, 1 = fails.
 
 Axes:
-- faithfulness: every claim in the summary is supported by the source, including its title and publisher. A wrong number, a wrong subject or a rumor told as fact is serious. So is a "Why it matters" or a label that the source does not back.
+- faithfulness: every claim in the summary is supported by the source, including its title and publisher. A wrong number, a wrong subject or a rumor told as fact is serious.
 - informativeness: gives the main point of the source, why it matters, and the one or two figures or caveats that carry it. It is written to be short, so a missing detail is a problem only if a reader would be misled without it. If the source itself has little information, a summary that says so is a 5.
-- concision: at most 3 short sentences and about 60 words. A "Why it matters" sentence may come on top if it adds something. No filler, setup details, lists of figures, or remarks on what the source lacks.
+- concision: at most 3 short sentences and about 60 words. No filler, setup details, lists of figures, or remarks on what the source lacks.
 - no_hype: avoids marketing language ("revolutionary", "unprecedented", "game-changing").
 
 Return strict JSON of the form:
@@ -81,6 +81,7 @@ class CaseScore:
     forbidden_terms_hit: List[str]
     notes: Dict[str, str] = field(default_factory=dict)
     summary_text: str = ""
+    wrong_label: Optional[str] = None  # what the reader would see, if it is not the known answer
 
     @classmethod
     def for_decision(cls, case_id: str, *, right: bool, summary: Optional[str]) -> "CaseScore":

@@ -49,7 +49,6 @@ MIGRATIONS = [
     *(
         f"ALTER TABLE digests ADD COLUMN IF NOT EXISTS {column}"
         for column in (
-            "why TEXT",
             "status VARCHAR(16)",
             "opinions TEXT",
             "discussion_url VARCHAR(1024)",

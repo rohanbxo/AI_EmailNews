@@ -52,7 +52,6 @@ _STATUS_COLOURS = {
     "released": ("#166534", "#dcfce7"),
     "announced": ("#1e40af", "#dbeafe"),
     "unconfirmed": ("#92400e", "#fef3c7"),
-    "claim": ("#92400e", "#fef3c7"),
 }
 # Mail apps that ignore <style> show the light version, set inline.
 _STYLE = """
@@ -86,11 +85,6 @@ def _top_line_html(item: dict) -> str:
 
 def _extras_html(item: dict) -> str:
     out = ""
-    if item.get("why"):
-        out += (
-            '<p class="text" style="margin:12px 0 0;color:#374151;font-size:16px;line-height:1.55;">'
-            f'<b>Why it matters:</b> {escape(item["why"])}</p>'
-        )
     if item.get("opinions"):
         out += (
             '<p class="text said" style="margin:14px 0 0;padding:10px 14px;border-radius:8px;'
@@ -194,8 +188,6 @@ def _render_text(
         lines.append(f"[{_tag(it)}] {it['title']}")
         lines.append(safe_url(it["url"]))
         lines.append(it["summary"])
-        if it.get("why"):
-            lines.append(f"Why it matters: {it['why']}")
         if it.get("opinions"):
             lines.append(f"What people think: {it['opinions']} {safe_url(it['discussion_url'])}")
         if it.get("earlier"):
@@ -251,7 +243,6 @@ def run(
                 "title": d.title,
                 "url": d.url,
                 "summary": d.summary,
-                "why": d.why,
                 "status": d.status,
                 "opinions": d.opinions,
                 "discussion_url": d.discussion_url,

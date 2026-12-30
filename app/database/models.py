@@ -130,7 +130,6 @@ class Digest(Base, _TimestampMixin):
     title = Column(String(512), nullable=False)
     url = Column(String(1024), nullable=False)
     summary = Column(Text, nullable=False)
-    why = Column(Text)  # why it matters, if the source says so
     status = Column(String(16))  # see content.STATUS_LABELS
     opinions = Column(Text)  # what commenters at discussion_url think
     discussion_url = Column(String(1024))

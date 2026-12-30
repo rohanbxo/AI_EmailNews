@@ -46,6 +46,10 @@ you find real-world failures. Format:
 }
 ```
 
+`"status"` is the label the story should get: `released`, `announced`, `unconfirmed`
+or `none`. Wrong ones are listed in the report and don't change the score. Leave it
+out when the article is unclear.
+
 Some sources have nothing to summarize, and there the right answer is to decline.
 `"decline": "must"` marks those: declining scores 100, and a summary scores 0,
 because it can only be invented. With `"decline": "may"`, declining scores 100 and

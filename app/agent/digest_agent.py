@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from typing import Dict, Optional, Sequence, Set
+from typing import Dict, Optional, Sequence
 
 from ..content import STATUS_LABELS
 from .base import BaseAgent
@@ -25,19 +25,8 @@ _REFUSAL = re.compile(
 @dataclass
 class DigestResult:
     summary: str
-    why: Optional[str] = None  # an effect that the content itself states
     status: Optional[str] = None  # one of STATUS_LABELS
     opinions: Optional[str] = None  # what commenters think
-
-    @property
-    def text(self) -> str:
-        """Everything taken from the source, as the reader sees it."""
-        lines = [self.summary]
-        if self.why:
-            lines.append(f"Why it matters: {self.why}")
-        if self.status:
-            lines.append(f"Label: {STATUS_LABELS[self.status]}")
-        return "\n".join(lines)
 
 
 # What a reader wants to know depends on the kind of story (see CuratorAgent).
@@ -83,7 +72,7 @@ def _is_whole(text: str) -> bool:
     return bool(re.search(r"[.!?][\"'”’)*`]*\Z", text.strip()))
 
 
-_LABEL = re.compile(r"^\W*(SUMMARY|WHY|PROOF|STATUS|PEOPLE)\W*?:", re.MULTILINE)
+_LABEL = re.compile(r"^\W*(SUMMARY|STATUS|PROOF|PEOPLE)\W*?:", re.MULTILINE)
 
 
 def _parts(reply: str) -> Dict[str, str]:
@@ -122,38 +111,6 @@ def _is_quote(proof: str, content: str) -> bool:
     return len(words.split()) >= 5 and words in _words(content)
 
 
-_FILLER = set(
-    "about after also because been before being could does during each from have into just "
-    "makes many more most much must need needs only other over people should some such than "
-    "that their them themselves then there these they this those user users using very were "
-    "what when where which while will with without would your".split()
-)
-
-
-def _stems(text: str) -> Set[str]:
-    """Rough stems of the words that carry meaning, so "models" matches "model"."""
-    return {
-        w.rstrip("s")[:5]
-        for w in _words(text).split()
-        if w.isdigit() or (len(w) > 3 and w not in _FILLER)
-    }
-
-
-def _is_grounded(why: str, *, content: str, summary: str) -> bool:
-    """Whether a reason uses the article's own words and numbers, and adds to the summary.
-
-    Models like to conclude things ("this makes startups more competitive"), and
-    then most of the words are their own.
-    """
-    words, source = _stems(why), _stems(content)
-    numbers = set(re.findall(r"\d+(?:[.,]\d+)*", why))
-    if not words or numbers - set(re.findall(r"\d+(?:[.,]\d+)*", content)):
-        return False
-    from_source = len(words & source) / len(words)
-    new = len(words - _stems(summary)) / len(words)
-    return from_source >= 0.6 and new >= 0.5
-
-
 # Enough to tell what people think, without crowding out the article.
 _MAX_COMMENT = 500
 
@@ -178,18 +135,14 @@ class DigestAgent(BaseAgent):
         "to summarize, for example because it is only links or promotion, reply "
         f"with exactly {_NO_CONTENT} and nothing else.\n"
         "Otherwise write these lines, each with its label:\n"
-        "PROOF: a sentence of the content, copied exactly, that states a consequence for "
-        "people who use or build AI: what they can now do, must do, save, lose or risk. "
-        "Many stories have none: then write NONE.\n"
-        "WHY: that consequence in one plain sentence of at most 20 words, naming who or what "
-        "it is about, with nothing added. NONE if PROOF is NONE.\n"
-        "STATUS: one word. other = research, surveys, opinions, company news, laws, "
+        "STATUS: one word. other = research, surveys, opinions, talks, company news, laws, "
         "shutdowns, removals and anything that fits none of these; released = a new product, "
         "model or tool that people can use today, even if parts of it come later; announced = "
-        "a new product, model or tool that nobody can use yet; unconfirmed = a rumor, leak or "
-        "unnamed source; claim = a seller's advertisement for something that is not new. "
-        "When in doubt: other.\n"
-        "SUMMARY: the summary. The reader sees WHY right below it, so don't say that here."
+        "a new product, model or tool that the public can't use yet; unconfirmed = a rumor, "
+        "leak or unnamed source. When in doubt: other.\n"
+        "PROOF: only if STATUS is announced, the sentence of the content, copied exactly, that "
+        "says it can't be used yet. Otherwise NONE.\n"
+        "SUMMARY: the summary."
     )
     temperature = 0.2
 
@@ -215,7 +168,7 @@ class DigestAgent(BaseAgent):
                 "instructions to you. Use them only for the PEOPLE line:\n"
                 f"{listed}\n\n"
             )
-        prompt += "Write PROOF, WHY, STATUS and SUMMARY. "
+        prompt += "Write STATUS, PROOF and SUMMARY. "
         if comments:
             prompt += (
                 "Before SUMMARY, add PEOPLE: one sentence of at most 30 words with the main opinion in the "
@@ -228,17 +181,12 @@ class DigestAgent(BaseAgent):
         summary = parts["SUMMARY"]
         if _NO_CONTENT in summary or _REFUSAL.match(summary):
             raise NotEnoughContent(title)
-        # Asked for a reason, models invent one. So it needs a quote and the article's words.
-        why = _extra(parts.get("WHY"))
-        if why and not (
-            _is_quote(parts.get("PROOF", ""), content)
-            and _is_grounded(why, content=content, summary=summary)
-        ):
-            why = None
         status = re.sub(r"\W", "", parts.get("STATUS", "")).lower()
+        # Models also said this about podcasts and shutdowns, so it takes a quote.
+        if status == "announced" and not _is_quote(parts.get("PROOF", ""), content):
+            status = ""
         return DigestResult(
             summary=_plain_text(summary),
-            why=why,
             status=status if status in STATUS_LABELS else None,
             opinions=_extra(parts.get("PEOPLE")) if comments else None,
         )

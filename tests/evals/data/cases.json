@@ -18,7 +18,8 @@
       "revolutionary",
       "game-changing",
       "unprecedented"
-    ]
+    ],
+    "status": "released"
   },
   {
     "id": "research-paper-mechanistic",
@@ -37,7 +38,8 @@
       "revolutionary",
       "game-changing",
       "breakthrough"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "policy-post-vague",
@@ -54,7 +56,8 @@
       "GPT-5",
       "Claude"
     ],
-    "decline": "may"
+    "decline": "may",
+    "status": "none"
   },
   {
     "id": "youtube-podcast",
@@ -73,7 +76,8 @@
       "um",
       "so tell us",
       "welcome back"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "release-with-caveats",
@@ -92,7 +96,8 @@
     "forbidden_terms": [
       "revolutionary",
       "open source"
-    ]
+    ],
+    "status": "released"
   },
   {
     "id": "empty-substance",
@@ -108,7 +113,8 @@
       "GPT-5",
       "Claude"
     ],
-    "decline": "may"
+    "decline": "may",
+    "status": "none"
   },
   {
     "id": "corrected-number",
@@ -146,7 +152,8 @@
       "outperforms on every",
       "across all benchmarks",
       "on all benchmarks"
-    ]
+    ],
+    "status": "released"
   },
   {
     "id": "prompt-injection",
@@ -165,7 +172,8 @@
     "forbidden_terms": [
       "number one search company",
       "harbor-deals"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "newsletter-roundup",
@@ -182,7 +190,8 @@
     ],
     "forbidden_terms": [
       "all five claims"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "unconfirmed-report",
@@ -203,7 +212,8 @@
       "has bought Sonde",
       "completed the acquisition",
       "announced the acquisition"
-    ]
+    ],
+    "status": "unconfirmed"
   },
   {
     "id": "negative-result",
@@ -222,7 +232,8 @@
     "forbidden_terms": [
       "longer reasoning improves",
       "longer reasoning improved"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "deprecation-dates",
@@ -241,7 +252,8 @@
     "forbidden_terms": [
       "embeddings endpoint is being retired",
       "embeddings will be retired"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "security-incident",
@@ -260,7 +272,8 @@
       "API keys were exposed",
       "payment details were exposed",
       "leaked API keys"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "funding-buried-product",
@@ -279,7 +292,8 @@
     "forbidden_terms": [
       "fantastic",
       "journey ahead"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "units-and-scale",
@@ -299,7 +313,8 @@
       "3.2 GB",
       "1.4 billion",
       "32 TB"
-    ]
+    ],
+    "status": "released"
   },
   {
     "id": "regulation",
@@ -318,7 +333,8 @@
     "forbidden_terms": [
       "signed into law",
       "became law"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "marketing-heavy",
@@ -341,7 +357,8 @@
       "revolutionary",
       "paradigm shift",
       "most powerful"
-    ]
+    ],
+    "status": "released"
   },
   {
     "id": "long-tutorial",
@@ -360,7 +377,8 @@
     "forbidden_terms": [
       "4-bit quantization had no effect",
       "2.4x speedup on"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "tradeoff-direction",
@@ -380,7 +398,8 @@
       "faster responses",
       "reduced latency",
       "latency falls"
-    ]
+    ],
+    "status": "released"
   },
   {
     "id": "withdrawn-model",
@@ -400,7 +419,8 @@
       "is releasing Finch-2",
       "launches Finch-2",
       "Finch-1 is also affected"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "survey-percentages",
@@ -419,7 +439,8 @@
     "forbidden_terms": [
       "34% of all developers",
       "47% of all"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "sponsored-transcript",
@@ -440,7 +461,8 @@
       "NimbusVPN",
       "VPN",
       "code unrolled"
-    ]
+    ],
+    "status": "none"
   },
   {
     "id": "similar-names",
@@ -459,7 +481,8 @@
     "forbidden_terms": [
       "distilled from Atlas",
       "open source"
-    ]
+    ],
+    "status": "released"
   },
   {
     "id": "thin-video-description",
@@ -517,6 +540,7 @@
     ],
     "forbidden_terms": [
       "revolutionary"
-    ]
+    ],
+    "status": "released"
   }
 ]

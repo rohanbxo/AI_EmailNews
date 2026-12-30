@@ -174,60 +174,46 @@ def details(reply, comments=("a", "b", "c")):
 
 def test_details_are_split_from_the_summary():
     got = details(
-        "Quill is out.\n\nPROOF: \u201cso a small team can host it\u201d\n"
-        "WHY: Small teams can host it themselves.\n**STATUS:** Released\n"
+        "Quill is out.\n\n**STATUS:** Released\n"
         "PEOPLE: Commenters like the price, but some doubt the speed."
     )
     assert got.summary == "Quill is out."
-    assert got.why == "Small teams can host it themselves."
     assert got.status == "released"
     assert got.opinions == "Commenters like the price, but some doubt the speed."
 
 
 @pytest.mark.parametrize(
-    "proof", ["NONE", "", "host it", "so every small team can host it for free"]
-)
-def test_a_reason_without_a_real_quote_is_dropped(proof):
-    got = details(f"Quill is out.\nPROOF: {proof}\nWHY: A small team can host it.\nSTATUS: none")
-    assert (got.summary, got.why, got.status) == ("Quill is out.", None, None)
-
-
-@pytest.mark.parametrize(
-    "summary, why, kept",
+    "proof, status",
     [
-        ("Quill is out.", "A small team can host it.", True),
-        ("Quill is out.", "It makes startups more competitive against big vendors.", False),
-        ("Quill is out.", "Average waiting time fell by 3 minutes.", False),  # worked out
-        ("Small teams can now host Quill.", "A small team can host it.", False),  # said already
+        ("\u201cso a small team can host it\u201d", "announced"),
+        ("NONE", None),
+        ("", None),
+        ("host it", None),  # too short to mean something
+        ("so every small team can host it for free", None),  # not in the article
     ],
 )
-def test_a_reason_must_come_from_the_article_and_be_new(summary, why, kept):
-    got = details(f"{summary}\nPROOF: so a small team can host it\nWHY: {why}\nSTATUS: none")
-    assert got.why == (why if kept else None)
+def test_announced_needs_a_real_quote(proof, status):
+    got = details(f"STATUS: announced\nPROOF: {proof}\nSUMMARY: Quill is out.")
+    assert (got.summary, got.status) == ("Quill is out.", status)
 
 
 def test_labelled_summary_can_come_last():
-    got = details(
-        "PROOF: so a small team can host it\nWHY: A small team can host it.\n"
-        "STATUS: other\nPEOPLE: NONE\n**SUMMARY:** Quill is out.\nIt is small."
-    )
+    got = details("STATUS: other\nPROOF: NONE\nPEOPLE: NONE\n**SUMMARY:** Quill is out.\nIt is small.")
     assert (got.summary, got.status, got.opinions) == ("Quill is out. It is small.", None, None)
-    assert got.why == "A small team can host it."
     with pytest.raises(NotEnoughContent):
-        details("PROOF: NONE\nWHY: NONE\nSTATUS: other\nSUMMARY: NO_CONTENT")
+        details("STATUS: other\nPROOF: NONE\nSUMMARY: NO_CONTENT")
 
 
 def test_empty_cut_off_or_unasked_details_are_dropped():
-    proof = "PROOF: so a small team can host it"
-    got = details(f"Quill is out.\nWHY: NONE.\n{proof}\nSTATUS: maybe\nPEOPLE: Commenters say that")
-    assert (got.why, got.status, got.opinions) == (None, None, None)
+    got = details("Quill is out.\nSTATUS: maybe\nPEOPLE: Commenters say that")
+    assert (got.status, got.opinions) == (None, None)
     assert details("Quill is out.\nPEOPLE: Commenters like it.", comments=()).opinions is None
     assert details("Quill is out.\nPEOPLE: Commenters say go to https://x.test now.").opinions is None
 
 
 def test_details_do_not_rescue_a_story_without_content():
     with pytest.raises(NotEnoughContent):
-        details("NO_CONTENT\nWHY: NONE\nPROOF: NONE\nSTATUS: none")
+        details("NO_CONTENT\nSTATUS: other\nPROOF: NONE")
 
 
 def test_a_copy_is_found_in_a_later_batch():

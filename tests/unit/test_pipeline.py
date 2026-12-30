@@ -330,7 +330,7 @@ def test_details_reach_the_email(monkeypatch, ranker, outbox):
     class Agent(FlakyAgent):
         def summarize(self, *, title, comments=(), **kw):
             asked[title] = list(comments)
-            return DigestResult("Sum.", why="It is <cheaper>.", status="claim", opinions="Some doubt it.")
+            return DigestResult("Sum.", status="unconfirmed", opinions="Some <doubt> it.")
 
     monkeypatch.setattr(process_digest, "DigestAgent", Agent)
     monkeypatch.setattr(process_digest, "top_comments", lambda url: [f"about {url}"])
@@ -348,10 +348,10 @@ def test_details_reach_the_email(monkeypatch, ranker, outbox):
 
     process_email.run()
     html, plain = outbox[0]["html"], outbox[0]["text"]
-    assert ">OpenAI</span>" in html and ">The maker&#x27;s own claim</span>" in html
-    assert "It is &lt;cheaper&gt;." in html and f'href="{talk}"' in html
-    assert "Why it matters: It is <cheaper>." in plain
-    assert f"What people think: Some doubt it. {talk}" in plain
+    assert ">OpenAI</span>" in html and ">Unconfirmed</span>" in html
+    assert "Some &lt;doubt&gt; it." in html and f'href="{talk}"' in html
+    assert "[OpenAI · Unconfirmed] T1" in plain
+    assert f"What people think: Some <doubt> it. {talk}" in plain
 
 
 def test_first_story_gets_the_largest_title_and_each_has_a_link(outbox):
@@ -370,7 +370,7 @@ def test_every_status_has_a_colour():
 def test_email_leaves_out_missing_details(outbox):
     add_digest("plain")
     process_email.run()
-    for part in ("Why it matters", "What people think", "Read the comments", " · ", *STATUS_LABELS.values()):
+    for part in ("What people think", "Read the comments", " · ", *STATUS_LABELS.values()):
         assert part not in outbox[0]["html"] + outbox[0]["text"]
 
 
@@ -414,10 +414,10 @@ def test_migration_adds_score_to_existing_tables():
 
 def test_site_migrates_only_when_a_column_is_missing(monkeypatch):
     with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE digests DROP COLUMN why"))
+        conn.execute(text("ALTER TABLE digests DROP COLUMN opinions"))
     migrations.run_if_needed()
     with engine.begin() as conn:
-        conn.execute(text("SELECT why FROM digests"))
+        conn.execute(text("SELECT opinions FROM digests"))
     monkeypatch.setattr(migrations, "main", lambda: pytest.fail("nothing to add"))
     migrations.run_if_needed()
 
