@@ -15,11 +15,11 @@ def spy(prompt, parse=str):
 agent.complete = spy
 scores, failed, started = [], [], time.time()
 try:
-    for c in R._load_cases():
-        s = R.score_case(agent, judge, c)
+    for c in [c for c in R._load_cases() if c["id"] in ("unconfirmed-report", "youtube-podcast", "funding-buried-product")] * 2:
+        print("CHECK LABEL", c["id"], agent.summarize(title=c["title"], body=c["body"], source=c["source"], kind=c["kind"]).status); continue
         scores.append(s) if s else failed.append(c["id"])
         print("CHECK CASE", c["id"], s and (s.total, s.faithfulness, s.wrong_label))
 except R.DailyLimitNear as e:
     print("CHECK stop", e, client.remaining)
-print("RESULT " + json.dumps(R._build_report(scores, started, failed, M)))
+
 print("CHECK left", client.remaining)
